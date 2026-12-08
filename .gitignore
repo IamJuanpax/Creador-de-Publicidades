@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Node / Next.js / Remotion
+node_modules/
+.next/
+out/
+dist/
+build/
+.remotion/
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Local test & generated media
+worker/test_output/
+worker/watch/processed/
+worker/tmp/
+renderer/out/
+renderer/public/job_assets/
+*.zip
+*.mp4
+!renderer/public/audio/*.wav
+!renderer/public/audio/*.mp3
+
+# OS
+.DS_Store
+Thumbs.db
