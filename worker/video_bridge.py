@@ -99,6 +99,7 @@ def render_videos(
             "iaClipPath": ia_clip_rel,
         }
 
+        work_dir.mkdir(parents=True, exist_ok=True)
         payload_file = work_dir / "job_payload.json"
         payload_file.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
