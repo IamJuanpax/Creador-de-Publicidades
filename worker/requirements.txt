@@ -1,5 +1,5 @@
 google-genai>=1.0.0
-rembg>=2.0.56
+rembg[cpu]>=2.0.56
 onnxruntime>=1.18.0
 pillow>=10.3.0
 numpy>=1.26.0
