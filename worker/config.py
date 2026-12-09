@@ -45,7 +45,7 @@ SUPABASE_OUTPUT_BUCKET: str = os.getenv("SUPABASE_OUTPUT_BUCKET", "creative-pack
 
 # Gemini
 GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 # Generacion de fondos (rotacion de keys)
 CLOUDFLARE_ACCOUNT_ID: str = os.getenv("CLOUDFLARE_ACCOUNT_ID", "")
