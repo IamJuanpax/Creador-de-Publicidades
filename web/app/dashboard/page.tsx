@@ -29,8 +29,10 @@ const GENRES = [
 ];
 
 const VISUAL_STYLES = [
-  { id: 'cinematic_dark', label: 'Cinematografico Oscuro' },
-  { id: 'noir_thriller', label: 'Neo-Noir Urbano' },
+  { id: 'pixar_fruits', label: 'Animacion 3D — Frutas / Objetos Humanos' },
+  { id: 'pixar_3d', label: 'Animacion 3D — Personajes Estilo Pixar' },
+  { id: 'cinematic_dark', label: 'Cinematografico Oscuro (Suspenso)' },
+  { id: 'noir_thriller', label: 'Neo-Noir Urbano (Policial)' },
   { id: 'analog_horror', label: 'Terror Atmosferico' },
   { id: 'cyberpunk_scifi', label: 'Sci-Fi / Cyberpunk' },
   { id: 'urban_gritty', label: 'Relato Urbano Realista' },
@@ -81,7 +83,7 @@ export default function DashboardPage() {
   // Formulario Nueva Serie
   const [title, setTitle] = useState('');
   const [genre, setGenre] = useState('suspenso');
-  const [visualStyle, setVisualStyle] = useState('cinematic_dark');
+  const [visualStyle, setVisualStyle] = useState('pixar_fruits');
   const [premise, setPremise] = useState('');
   const [continuityRules, setContinuityRules] = useState('');
   const [voiceId, setVoiceId] = useState('es-AR-TomasNeural');

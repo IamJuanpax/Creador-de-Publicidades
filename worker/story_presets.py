@@ -1,4 +1,4 @@
-"""Estilos visuales, generos narrativos y voces gratuitas para StoryForge AI."""
+"""Estilos visuales (incluyendo Animacion 3D estilo Pixar / Frutas Humanas) y voces gratuitas."""
 
 from dataclasses import dataclass
 
@@ -8,12 +8,39 @@ class VisualStylePreset:
     id: str
     label: str
     prompt_anchor: str
-    color_grade: str  # dark_thriller | noir_contrast | analog_horror | neon_scifi | warm_drama
+    color_grade: str  # vibrant_3d | dark_thriller | noir_contrast | analog_horror | neon_scifi | warm_drama
     audio_track: str
     palette: tuple[str, str, str]
+    is_animated_3d: bool = False
 
 
 VISUAL_STYLES: dict[str, VisualStylePreset] = {
+    "pixar_fruits": VisualStylePreset(
+        id="pixar_fruits",
+        label="Animacion 3D — Frutas / Objetos Humanos (Viral TikTok)",
+        prompt_anchor=(
+            "Pixar and DreamWorks 3D animated movie still, expressive anthropomorphic humanized fruit/object character "
+            "with big glossy eyes, expressive eyebrows, arms and legs, vibrant subsurface scattering, "
+            "cinematic rim lighting, rich 3D Octane render, vertical 9:16 framing, ultra-detailed"
+        ),
+        color_grade="vibrant_3d",
+        audio_track="audio/energetico.wav",
+        palette=("#111827", "#F97316", "#FFFFFF"),
+        is_animated_3d=True,
+    ),
+    "pixar_3d": VisualStylePreset(
+        id="pixar_3d",
+        label="Animacion 3D — Personajes Humanos (Estilo Pixar)",
+        prompt_anchor=(
+            "Pixar and Sony Animation 3D feature film still, stylized expressive 3D human character "
+            "with big emotive eyes, dynamic facial expression, rich clothing textures, cinematic studio rim light, "
+            "colorful depth of field, vertical 9:16 framing, 8k 3D render"
+        ),
+        color_grade="vibrant_3d",
+        audio_track="audio/energetico.wav",
+        palette=("#0F172A", "#38BDF8", "#FFFFFF"),
+        is_animated_3d=True,
+    ),
     "cinematic_dark": VisualStylePreset(
         id="cinematic_dark",
         label="Cinematografico Oscuro (Suspenso / Misterio)",
@@ -84,15 +111,15 @@ VISUAL_STYLES: dict[str, VisualStylePreset] = {
 
 
 VOICE_OPTIONS: dict[str, str] = {
-    "es-AR-TomasNeural": "Tomas (Argentina — Masculina, grave/narrativa)",
-    "es-AR-ElenaNeural": "Elena (Argentina — Femenina, clara/expresiva)",
-    "es-MX-JorgeNeural": "Jorge (Mexico — Masculina, suspenso/relato)",
-    "es-MX-DaliaNeural": "Dalia (Mexico — Femenina, drama/misterio)",
-    "es-ES-AlvaroNeural": "Alvaro (Espana — Masculina, documental)",
+    "es-AR-TomasNeural": "Tomas (Argentina — Masculina, expresiva)",
+    "es-AR-ElenaNeural": "Elena (Argentina — Femenina, clara/dinamica)",
+    "es-MX-JorgeNeural": "Jorge (Mexico — Masculina, narrativa)",
+    "es-MX-DaliaNeural": "Dalia (Mexico — Femenina, dinamica)",
+    "es-ES-AlvaroNeural": "Alvaro (Espana — Masculina, relato)",
     "es-CO-GonzaloNeural": "Gonzalo (Colombia — Masculina, neutra)",
 }
 
 
 def get_visual_style(style_id: str | None) -> VisualStylePreset:
-    key = (style_id or "cinematic_dark").strip().lower()
-    return VISUAL_STYLES.get(key, VISUAL_STYLES["cinematic_dark"])
+    key = (style_id or "pixar_fruits").strip().lower()
+    return VISUAL_STYLES.get(key, VISUAL_STYLES["pixar_fruits"])

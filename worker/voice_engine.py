@@ -1,4 +1,4 @@
-"""Etapa 2: Generacion de voz en off (edge-tts gratuito con fallback local) y tiempos de subtitulos."""
+"""Etapa 2: Generacion de voz en off con marcas de palabra exactas y envolvente 30fps."""
 
 import asyncio
 import logging
@@ -12,9 +12,10 @@ import config
 
 logger = logging.getLogger("adforge.voice_engine")
 
+FPS = 30
+
 
 def _measure_audio_duration(audio_path: Path) -> float:
-    """Devuelve la duracion real en segundos de un archivo MP3 o WAV."""
     suffix = audio_path.suffix.lower()
     if suffix == ".wav":
         try:
@@ -33,11 +34,10 @@ def _measure_audio_duration(audio_path: Path) -> float:
             return round(float(mf.info.length), 2)
     except Exception as exc:
         logger.warning("No se pudo medir duracion con mutagen (%s): %s", audio_path.name, exc)
-    return 4.5
+    return 4.0
 
 
 def _generate_windows_sapi_wav(text: str, out_wav: Path) -> bool:
-    """Fallback offline usando Windows System.Speech.Synthesis (100% local)."""
     safe_text = text.replace("'", "''").replace('"', " ")
     ps_script = (
         "Add-Type -AssemblyName System.Speech; "
@@ -60,7 +60,6 @@ def _generate_windows_sapi_wav(text: str, out_wav: Path) -> bool:
 
 
 def _generate_timed_silent_wav(duration_sec: float, out_wav: Path) -> Path:
-    """Ultimo respaldo deterministico: genera un WAV silencioso con duracion exacta."""
     sample_rate = 22050
     num_samples = max(sample_rate, int(sample_rate * max(2.5, duration_sec)))
     with wave.open(str(out_wav), "wb") as wf:
@@ -71,38 +70,86 @@ def _generate_timed_silent_wav(duration_sec: float, out_wav: Path) -> Path:
     return out_wav
 
 
-async def _synthesize_edge_tts(text: str, voice: str, out_mp3: Path) -> None:
+async def _synthesize_edge_tts_with_words(text: str, voice: str, out_mp3: Path) -> list[dict[str, Any]]:
+    """Sintetiza MP3 con edge-tts y captura WordBoundary exactos en segundos."""
     import edge_tts
 
-    communicate = edge_tts.Communicate(text=text, voice=voice, rate="+4%")
-    await communicate.save(str(out_mp3))
+    communicate = edge_tts.Communicate(text=text, voice=voice, rate="+8%")
+    word_events: list[dict[str, Any]] = []
+
+    with open(out_mp3, "wb") as audio_file:
+        async for chunk in communicate.stream():
+            ctype = chunk.get("type")
+            if ctype == "audio":
+                audio_file.write(chunk["data"])
+            elif ctype == "WordBoundary":
+                start_sec = float(chunk.get("offset", 0)) / 10_000_000.0
+                dur_sec = max(0.08, float(chunk.get("duration", 0)) / 10_000_000.0)
+                word = str(chunk.get("text", "")).strip()
+                if word:
+                    word_events.append(
+                        {
+                            "text": word,
+                            "startSec": round(start_sec, 3),
+                            "endSec": round(start_sec + dur_sec, 3),
+                        }
+                    )
+    return word_events
 
 
-def build_subtitle_chunks(text: str, duration_sec: float, max_words: int = 4) -> list[dict[str, Any]]:
-    """Divide la narracion en bloques de 3-4 palabras sincronizados proporcionalmente a la duracion."""
-    words = [w for w in text.strip().split() if w]
+def _group_word_subtitles(
+    word_events: list[dict[str, Any]],
+    fallback_text: str,
+    duration_sec: float,
+    max_words: int = 3,
+) -> list[dict[str, Any]]:
+    """Agrupa palabras en bloques de 2-3 palabras sincronizadas con tiempos reales."""
+    if word_events:
+        grouped: list[dict[str, Any]] = []
+        for i in range(0, len(word_events), max_words):
+            slice_w = word_events[i : i + max_words]
+            grouped.append(
+                {
+                    "text": " ".join(w["text"] for w in slice_w),
+                    "startSec": slice_w[0]["startSec"],
+                    "endSec": max(slice_w[-1]["endSec"], slice_w[0]["startSec"] + 0.25),
+                }
+            )
+        return grouped
+
+    # Fallback proporcional si no hay WordBoundary
+    words = [w for w in fallback_text.strip().split() if w]
     if not words:
         return []
-
-    chunks_text: list[str] = []
-    for i in range(0, len(words), max_words):
-        chunks_text.append(" ".join(words[i : i + max_words]))
-
-    total_chars = sum(len(c) for c in chunks_text) or 1
+    chunks = [" ".join(words[i : i + max_words]) for i in range(0, len(words), max_words)]
+    total_chars = sum(len(c) for c in chunks) or 1
     result: list[dict[str, Any]] = []
     cursor = 0.0
-    for idx, chunk in enumerate(chunks_text):
-        share = (len(chunk) / total_chars) * duration_sec
-        end = duration_sec if idx == len(chunks_text) - 1 else min(duration_sec, cursor + share)
-        result.append(
-            {
-                "text": chunk,
-                "startSec": round(cursor, 3),
-                "endSec": round(max(cursor + 0.25, end), 3),
-            }
-        )
+    for idx, ch in enumerate(chunks):
+        share = (len(ch) / total_chars) * duration_sec
+        end = duration_sec if idx == len(chunks) - 1 else min(duration_sec, cursor + share)
+        result.append({"text": ch, "startSec": round(cursor, 3), "endSec": round(max(cursor + 0.25, end), 3)})
         cursor = end
     return result
+
+
+def _build_speech_envelope(
+    word_events: list[dict[str, Any]],
+    total_duration_sec: float,
+) -> list[float]:
+    """Genera una envolvente 0.0..1.0 a 30fps para animar el personaje al ritmo de la voz."""
+    total_frames = max(60, int(round(total_duration_sec * FPS)))
+    envelope: list[float] = []
+    for f in range(total_frames):
+        t = f / float(FPS)
+        if word_events:
+            active = any(w["startSec"] <= t <= (w["endSec"] + 0.05) for w in word_events)
+            # Oscilacion silabica suave mientras habla
+            val = (0.65 + 0.35 * abs(math.sin(f * 0.85))) if active else 0.0
+        else:
+            val = 0.5 + 0.35 * abs(math.sin(f * 0.7)) if t < max(0.5, total_duration_sec - 0.3) else 0.0
+        envelope.append(round(val, 2))
+    return envelope
 
 
 def generate_scene_voices(
@@ -110,7 +157,7 @@ def generate_scene_voices(
     work_dir: Path,
     voice_id: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Genera el audio de narracion para cada escena y devuelve rutas, duracion real y subtitulos."""
+    """Genera el audio por escena con edge-tts, subtitulos exactos y envolvente 30fps."""
     voice = voice_id or config.DEFAULT_VOICE
     work_dir.mkdir(parents=True, exist_ok=True)
     enriched: list[dict[str, Any]] = []
@@ -118,36 +165,34 @@ def generate_scene_voices(
     for idx, scene in enumerate(scenes, start=1):
         order = int(scene.get("scene_order") or idx)
         text = (scene.get("narration_text") or "").strip()
-        est_dur = float(scene.get("estimated_duration_sec") or max(3.5, math.ceil(len(text.split()) / 2.5)))
+        est_dur = float(scene.get("estimated_duration_sec") or max(3.0, math.ceil(len(text.split()) / 2.8)))
 
         mp3_path = work_dir / f"scene_{order:02d}.mp3"
         wav_path = work_dir / f"scene_{order:02d}.wav"
         audio_path: Path | None = None
+        word_events: list[dict[str, Any]] = []
 
-        # 1. Proveedor principal gratuito: edge-tts (voces neurales de Microsoft)
         if text:
             try:
-                asyncio.run(_synthesize_edge_tts(text, voice, mp3_path))
+                word_events = asyncio.run(_synthesize_edge_tts_with_words(text, voice, mp3_path))
                 if mp3_path.exists() and mp3_path.stat().st_size > 500:
                     audio_path = mp3_path
             except Exception as exc:
                 logger.warning("edge-tts fallo en escena %d (%s). Probando fallback local.", order, exc)
 
-        # 2. Fallback local: Windows SAPI
         if audio_path is None and text:
             if _generate_windows_sapi_wav(text, wav_path):
                 audio_path = wav_path
 
-        # 3. Ultimo respaldo offline: WAV temporizado
         if audio_path is None:
             audio_path = _generate_timed_silent_wav(est_dur, wav_path)
 
         real_duration = _measure_audio_duration(audio_path)
-        # Anadir 0.25s de respiracion natural entre escenas
-        scene_duration = round(max(2.5, real_duration + 0.25), 2)
-        subtitles = build_subtitle_chunks(text, real_duration)
+        scene_duration = round(max(2.4, real_duration + 0.18), 2)
+        subtitles = _group_word_subtitles(word_events, text, real_duration, max_words=3)
+        speech_envelope = _build_speech_envelope(word_events, scene_duration)
 
-        logger.info("Voz escena %02d lista (%s, %.2fs)", order, audio_path.name, scene_duration)
+        logger.info("Voz escena %02d lista (%s, %.2fs, %d palabras)", order, audio_path.name, scene_duration, len(word_events))
         enriched.append(
             {
                 **scene,
@@ -155,6 +200,7 @@ def generate_scene_voices(
                 "audio_local_path": str(audio_path),
                 "actual_duration_sec": scene_duration,
                 "subtitles": subtitles,
+                "speech_envelope": speech_envelope,
             }
         )
 

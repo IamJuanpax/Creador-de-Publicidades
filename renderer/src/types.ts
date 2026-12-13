@@ -6,12 +6,15 @@ export type SubtitleChunk = {
 
 export type StorySceneProps = {
   sceneOrder: number;
+  sceneType?: 'narrator_cam' | 'story_action' | string;
+  characterEmotion?: string;
   visualPath: string;
   audioPath: string;
   durationInFrames: number;
   cameraMotion: string; // zoom_in | zoom_out | pan_left | pan_right | dramatic_push
-  transition: string;   // cut | flash | fade
+  transition: string;   // cut | flash | whip | fade
   subtitles: SubtitleChunk[];
+  speechEnvelope?: number[];
 };
 
 export type StoryEpisodeProps = {
@@ -27,38 +30,44 @@ export type StoryEpisodeProps = {
 };
 
 export const DEFAULT_STORY_PROPS: StoryEpisodeProps = {
-  seriesTitle: 'La Senal del Subsuelo',
+  seriesTitle: 'Las Aventuras de Manzana Fit',
   episodeNumber: 1,
-  episodeTitle: 'Parte 1: La Puerta Siete',
-  colorGrade: 'dark_thriller',
-  accentColor: '#F59E0B',
+  episodeTitle: 'Parte 1: El Dia que Entre al Gym',
+  colorGrade: 'vibrant_3d',
+  accentColor: '#F97316',
   bgMusicTrack: '',
-  nextEpisodeHook: 'Alguien abrio la puerta desde afuera...',
+  nextEpisodeHook: 'Alguien le propone un desafio imposible...',
   totalFrames: 240,
   scenes: [
     {
       sceneOrder: 1,
+      sceneType: 'narrator_cam',
+      characterEmotion: 'sorprendido',
       visualPath: '',
       audioPath: '',
       durationInFrames: 90,
       cameraMotion: 'dramatic_push',
       transition: 'cut',
       subtitles: [
-        { text: 'A las tres de la manana,', startSec: 0, endSec: 1.5 },
-        { text: 'la radio apagada lo llamo.', startSec: 1.5, endSec: 3.0 },
+        { text: 'No vas a creer', startSec: 0, endSec: 1.2 },
+        { text: 'lo que me paso hoy.', startSec: 1.2, endSec: 2.8 },
       ],
+      speechEnvelope: [],
     },
     {
       sceneOrder: 2,
+      sceneType: 'story_action',
+      characterEmotion: 'emocionado',
       visualPath: '',
       audioPath: '',
       durationInFrames: 90,
       cameraMotion: 'pan_right',
-      transition: 'flash',
+      transition: 'whip',
       subtitles: [
-        { text: 'La senal venia del subsuelo', startSec: 0, endSec: 1.5 },
-        { text: 'clausurado hace veinte anos.', startSec: 1.5, endSec: 3.0 },
+        { text: 'Entre al gimnasio', startSec: 0, endSec: 1.4 },
+        { text: 'y todo cambio.', startSec: 1.4, endSec: 2.8 },
       ],
+      speechEnvelope: [],
     },
   ],
 };

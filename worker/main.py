@@ -160,7 +160,13 @@ def process_supabase_episode(supabase: Any, episode: dict[str, Any]) -> None:
                 for sc in script_data["scenes"]
             ]
             inserted = supabase.table("scenes").insert(scene_rows).execute()
-            scenes = inserted.data or scene_rows
+            db_scenes = inserted.data or scene_rows
+            # Conservar scene_type y character_emotion del guion en memoria
+            for idx, sc in enumerate(db_scenes):
+                if idx < len(script_data["scenes"]):
+                    sc["scene_type"] = script_data["scenes"][idx].get("scene_type", "story_action")
+                    sc["character_emotion"] = script_data["scenes"][idx].get("character_emotion", "emocionado")
+            scenes = db_scenes
 
             if not episode.get("auto_render", True):
                 _update_episode_status(supabase, ep_id, "awaiting_review")
@@ -184,6 +190,11 @@ def process_supabase_episode(supabase: Any, episode: dict[str, Any]) -> None:
 
             script_data = episode.get("script_json") or {}
             script_data["story_bible"] = series.get("story_bible") or script_data.get("story_bible") or {}
+            script_scenes = script_data.get("scenes") or []
+            for idx, sc in enumerate(scenes):
+                if idx < len(script_scenes):
+                    sc["scene_type"] = script_scenes[idx].get("scene_type", "story_action")
+                    sc["character_emotion"] = script_scenes[idx].get("character_emotion", "emocionado")
             _run_render_stages(series, episode, script_data, scenes, supabase_client=supabase)
 
     except Exception as exc:

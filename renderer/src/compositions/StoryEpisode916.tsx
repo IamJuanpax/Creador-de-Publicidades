@@ -20,6 +20,8 @@ const { fontFamily: bodyFont } = loadInter();
 
 function getColorGradeFilter(grade: string): string {
   switch (grade) {
+    case 'vibrant_3d':
+      return 'contrast(1.10) saturate(1.22)';
     case 'noir_contrast':
       return 'contrast(1.18) saturate(0.86)';
     case 'analog_horror':
@@ -30,9 +32,48 @@ function getColorGradeFilter(grade: string): string {
       return 'contrast(1.06) saturate(1.08) sepia(0.1)';
     case 'dark_thriller':
     default:
-      return 'contrast(1.12) saturate(0.96)';
+      return 'contrast(1.12) saturate(0.98)';
   }
 }
+
+const PARTICLES = [
+  { x: 14, y: 22, size: 7, speed: 0.9, phase: 0.2 },
+  { x: 78, y: 18, size: 5, speed: 1.2, phase: 1.4 },
+  { x: 32, y: 48, size: 8, speed: 0.7, phase: 2.1 },
+  { x: 85, y: 55, size: 6, speed: 1.1, phase: 3.3 },
+  { x: 22, y: 74, size: 5, speed: 1.3, phase: 4.0 },
+  { x: 64, y: 68, size: 7, speed: 0.8, phase: 5.1 },
+];
+
+const FloatingParticles: React.FC<{ accentColor: string }> = ({ accentColor }) => {
+  const frame = useCurrentFrame();
+  return (
+    <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden' }}>
+      {PARTICLES.map((p, idx) => {
+        const yOffset = Math.sin(frame * 0.04 * p.speed + p.phase) * 35;
+        const xOffset = Math.cos(frame * 0.03 * p.speed + p.phase) * 22;
+        const opacity = 0.22 + 0.18 * Math.sin(frame * 0.08 + p.phase);
+        return (
+          <div
+            key={idx}
+            style={{
+              position: 'absolute',
+              left: `${p.x}%`,
+              top: `${p.y}%`,
+              width: p.size,
+              height: p.size,
+              borderRadius: '50%',
+              backgroundColor: idx % 2 === 0 ? accentColor : '#FFFFFF',
+              opacity,
+              filter: 'blur(1px)',
+              transform: `translate(${xOffset}px, ${yOffset}px)`,
+            }}
+          />
+        );
+      })}
+    </div>
+  );
+};
 
 const SceneView: React.FC<{
   scene: StorySceneProps;
@@ -43,57 +84,78 @@ const SceneView: React.FC<{
   const { fps } = useVideoConfig();
   const dur = Math.max(30, scene.durationInFrames);
 
+  const isNarrator = scene.sceneType === 'narrator_cam';
+  const envArr = scene.speechEnvelope || [];
+  const speechEnergy =
+    envArr.length > 0
+      ? envArr[Math.min(frame, envArr.length - 1)] || 0
+      : isNarrator
+        ? 0.5 + 0.35 * Math.abs(Math.sin(frame * 0.7))
+        : 0;
+
+  // Movimiento base progresivo + handheld continuo (nunca estatico)
   const progress = interpolate(frame, [0, dur], [0, 1], {
     extrapolateRight: 'clamp',
-    easing:
-      scene.cameraMotion === 'dramatic_push'
-        ? Easing.bezier(0.16, 0.9, 0.3, 1)
-        : Easing.bezier(0.25, 0.1, 0.25, 1),
+    easing: Easing.bezier(0.18, 0.88, 0.32, 1),
   });
 
-  let scale = 1.06;
-  let tx = 0;
-  let ty = 0;
+  let baseScale = 1.08;
+  let panX = 0;
+  let panY = 0;
   switch (scene.cameraMotion) {
     case 'zoom_out':
-      scale = interpolate(progress, [0, 1], [1.14, 1.02]);
+      baseScale = interpolate(progress, [0, 1], [1.18, 1.05]);
       break;
     case 'pan_left':
-      scale = 1.1;
-      tx = interpolate(progress, [0, 1], [28, -28]);
+      baseScale = 1.13;
+      panX = interpolate(progress, [0, 1], [36, -36]);
       break;
     case 'pan_right':
-      scale = 1.1;
-      tx = interpolate(progress, [0, 1], [-28, 28]);
+      baseScale = 1.13;
+      panX = interpolate(progress, [0, 1], [-36, 36]);
       break;
     case 'dramatic_push':
-      scale = interpolate(progress, [0, 1], [1.0, 1.18]);
-      ty = interpolate(progress, [0, 1], [10, -14]);
+      baseScale = interpolate(progress, [0, 1], [1.04, 1.22]);
+      panY = interpolate(progress, [0, 1], [14, -18]);
       break;
     case 'zoom_in':
     default:
-      scale = interpolate(progress, [0, 1], [1.02, 1.13]);
+      baseScale = interpolate(progress, [0, 1], [1.05, 1.17]);
       break;
   }
 
-  // Transicion de entrada
+  // Movimiento organico constante 30fps (respiracion + camara en mano)
+  const handheldX = Math.sin(frame * 0.13) * 8 + Math.cos(frame * 0.07) * 5;
+  const handheldY = Math.cos(frame * 0.11) * 7 + Math.sin(frame * 0.17) * 4;
+  const microRotate = Math.sin(frame * 0.08) * 0.9;
+
+  // Rebote expresivo sincronizado a la voz cuando el personaje habla a camara
+  const voiceBounceY = isNarrator ? -speechEnergy * 10 : 0;
+  const voiceSquashY = isNarrator ? 1 + speechEnergy * 0.026 : 1;
+  const voiceSquashX = isNarrator ? 1 - speechEnergy * 0.012 : 1;
+
+  // Transiciones de entrada dinamicas (whip pan / flash / fade)
+  const whipX =
+    scene.transition === 'whip' && frame < 7
+      ? interpolate(frame, [0, 7], [220, 0], { extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) })
+      : 0;
   const fadeOpacity =
     scene.transition === 'fade'
-      ? interpolate(frame, [0, 10], [0, 1], { extrapolateRight: 'clamp' })
+      ? interpolate(frame, [0, 8], [0, 1], { extrapolateRight: 'clamp' })
       : 1;
   const flashOpacity =
-    scene.transition === 'flash' && frame < 8
-      ? interpolate(frame, [0, 8], [0.5, 0], { extrapolateRight: 'clamp' })
+    scene.transition === 'flash' && frame < 7
+      ? interpolate(frame, [0, 7], [0.55, 0], { extrapolateRight: 'clamp' })
       : 0;
 
-  // Subtitulo activo sincronizado por segundo real
+  // Subtitulo activo sincronizado por palabra/bloque
   const sec = frame / fps;
   const activeChunk = (scene.subtitles || []).find((c) => sec >= c.startSec && sec <= c.endSec);
   const subPop = activeChunk
     ? spring({
         frame: Math.max(0, Math.round((sec - activeChunk.startSec) * fps)),
         fps,
-        config: { damping: 14, stiffness: 180 },
+        config: { damping: 12, stiffness: 210 },
       })
     : 0;
 
@@ -101,7 +163,7 @@ const SceneView: React.FC<{
     <AbsoluteFill style={{ backgroundColor: '#070A12', opacity: fadeOpacity }}>
       {scene.audioPath ? <Audio src={staticFile(scene.audioPath)} volume={1.0} /> : null}
 
-      {/* Visual principal con movimiento de camara y color grading */}
+      {/* Capa visual con movimiento continuo 30fps + rebote de voz */}
       <div
         style={{
           position: 'absolute',
@@ -117,7 +179,9 @@ const SceneView: React.FC<{
               width: '100%',
               height: '100%',
               objectFit: 'cover',
-              transform: `translate(${tx}px, ${ty}px) scale(${scale})`,
+              transform: `translate(${panX + handheldX + whipX}px, ${panY + handheldY + voiceBounceY}px) scale(${
+                baseScale * voiceSquashX
+              }, ${baseScale * voiceSquashY}) rotate(${microRotate}deg)`,
             }}
           />
         ) : (
@@ -125,62 +189,94 @@ const SceneView: React.FC<{
             style={{
               position: 'absolute',
               inset: 0,
-              background: `radial-gradient(circle at 50% 35%, ${accentColor}44 0%, #090D16 78%)`,
-              transform: `scale(${scale})`,
+              background: `radial-gradient(circle at 50% 35%, ${accentColor}55 0%, #090D16 78%)`,
+              transform: `scale(${baseScale})`,
             }}
           />
         )}
 
-        {/* Vineta cinematografica y degradado inferior para legibilidad de subtitulos */}
         <div
           style={{
             position: 'absolute',
             inset: 0,
             background:
-              'linear-gradient(180deg, rgba(5,7,14,0.45) 0%, rgba(5,7,14,0.05) 35%, rgba(5,7,14,0.18) 58%, rgba(5,7,14,0.88) 100%)',
+              'linear-gradient(180deg, rgba(5,7,14,0.42) 0%, rgba(5,7,14,0.04) 34%, rgba(5,7,14,0.16) 58%, rgba(5,7,14,0.86) 100%)',
           }}
         />
         <div
           style={{
             position: 'absolute',
             inset: 0,
-            boxShadow: 'inset 0 0 160px rgba(0,0,0,0.62)',
+            boxShadow: 'inset 0 0 150px rgba(0,0,0,0.55)',
           }}
         />
       </div>
 
-      {/* Subtitulos dinamicos en zona segura de TikTok (evita UI derecha e inferior) */}
+      {/* Particulas atmosfericas continuas */}
+      <FloatingParticles accentColor={accentColor} />
+
+      {/* Indicador sutil de narrador hablando (en escenas narrator_cam) */}
+      {isNarrator && speechEnergy > 0.15 ? (
+        <div
+          style={{
+            position: 'absolute',
+            top: 175,
+            right: 112,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 5,
+            backgroundColor: 'rgba(7,10,18,0.65)',
+            border: `1.5px solid ${accentColor}88`,
+            borderRadius: 999,
+            padding: '8px 14px',
+          }}
+        >
+          {[0.6, 1.0, 0.75].map((mult, idx) => (
+            <div
+              key={idx}
+              style={{
+                width: 5,
+                height: Math.max(8, Math.round(10 + speechEnergy * 18 * mult)),
+                borderRadius: 99,
+                backgroundColor: accentColor,
+              }}
+            />
+          ))}
+        </div>
+      ) : null}
+
+      {/* Subtitulos dinamicos palabra/bloque en zona segura de TikTok */}
       {activeChunk ? (
         <div
           style={{
             position: 'absolute',
-            left: 84,
+            left: 80,
             right: 112,
-            bottom: 360,
+            bottom: 350,
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
-            transform: `scale(${interpolate(subPop, [0, 1], [0.9, 1.0])})`,
+            transform: `scale(${interpolate(subPop, [0, 1], [0.84, 1.04])})`,
           }}
         >
           <div
             style={{
-              backgroundColor: 'rgba(7, 10, 18, 0.72)',
-              border: `2px solid ${accentColor}99`,
-              borderRadius: 22,
-              padding: '18px 30px',
+              backgroundColor: 'rgba(7, 10, 18, 0.78)',
+              border: `2.5px solid ${accentColor}`,
+              borderRadius: 24,
+              padding: '16px 32px',
               textAlign: 'center',
-              boxShadow: '0 14px 36px rgba(0,0,0,0.6)',
+              boxShadow: '0 14px 38px rgba(0,0,0,0.65)',
             }}
           >
             <span
               style={{
                 color: '#FFFFFF',
                 fontFamily: headingFont,
-                fontSize: 52,
+                fontSize: 56,
                 fontWeight: 900,
-                lineHeight: 1.15,
-                letterSpacing: '-0.01em',
+                lineHeight: 1.12,
+                letterSpacing: '-0.02em',
                 textTransform: 'uppercase',
                 textShadow: '0 4px 14px rgba(0,0,0,0.9)',
               }}
@@ -191,7 +287,6 @@ const SceneView: React.FC<{
         </div>
       ) : null}
 
-      {/* Flash transition overlay */}
       {flashOpacity > 0 ? (
         <div
           style={{
@@ -211,7 +306,7 @@ export const StoryEpisode916: React.FC<StoryEpisodeProps> = (props) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  const accent = props.accentColor || '#F59E0B';
+  const accent = props.accentColor || '#F97316';
   let cursorFrame = 0;
 
   const sceneEntries = (props.scenes || []).map((sc) => {
@@ -225,7 +320,7 @@ export const StoryEpisode916: React.FC<StoryEpisodeProps> = (props) => {
   const outroDuration = Math.max(45, (props.totalFrames || cursorFrame + 60) - cursorFrame);
   const lastVisual = props.scenes?.[props.scenes.length - 1]?.visualPath || '';
 
-  const introBadgeOpacity = interpolate(frame, [0, 10, 75, 90], [0, 1, 1, 0], {
+  const introBadgeOpacity = interpolate(frame, [0, 8, 65, 80], [0, 1, 1, 0], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   });
@@ -238,24 +333,21 @@ export const StoryEpisode916: React.FC<StoryEpisodeProps> = (props) => {
 
   return (
     <AbsoluteFill style={{ backgroundColor: '#070A12' }}>
-      {/* Musica de fondo suave sin pisar la narracion */}
       {props.bgMusicTrack ? <Audio src={staticFile(props.bgMusicTrack)} volume={0.14} loop /> : null}
 
-      {/* Escenas secuenciales sincronizadas */}
       {sceneEntries.map(({ scene, start, dur }) => (
         <Sequence key={scene.sceneOrder} from={start} durationInFrames={dur}>
           <SceneView scene={scene} colorGrade={props.colorGrade} accentColor={accent} />
         </Sequence>
       ))}
 
-      {/* Encabezado sutil de Serie / Parte en zona segura superior (primeros 3s) */}
       {introBadgeOpacity > 0 ? (
         <div
           style={{
             position: 'absolute',
             top: 175,
             left: 80,
-            right: 110,
+            right: 112,
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
@@ -294,7 +386,6 @@ export const StoryEpisode916: React.FC<StoryEpisodeProps> = (props) => {
         </div>
       ) : null}
 
-      {/* Cierre / Cliffhanger Outro */}
       <Sequence from={outroStart} durationInFrames={outroDuration}>
         <AbsoluteFill style={{ backgroundColor: '#070A12' }}>
           {lastVisual ? (

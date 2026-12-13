@@ -35,7 +35,12 @@ def _hex_to_rgb(hex_color: str, default: tuple[int, int, int] = (15, 23, 42)) ->
     return default
 
 
-def _build_anchored_prompt(scene_prompt: str, story_bible: dict[str, Any], visual_style_id: str) -> str:
+def _build_anchored_prompt(
+    scene_prompt: str,
+    story_bible: dict[str, Any],
+    visual_style_id: str,
+    scene_type: str = "story_action",
+) -> str:
     """Inyecta el ancla estetica y los rasgos de la Story Bible en cada escena."""
     style = get_visual_style(visual_style_id)
     aesthetic = story_bible.get("visual_aesthetic") or style.prompt_anchor
@@ -50,8 +55,12 @@ def _build_anchored_prompt(scene_prompt: str, story_bible: dict[str, Any], visua
     parts = [scene_prompt.strip()]
     if char_summary and not any(c.get("visual_traits", "")[:25].lower() in scene_prompt.lower() for c in chars[:2]):
         parts.append(f"Character continuity reference: {char_summary}.")
+    if scene_type == "narrator_cam":
+        parts.append("Framing: expressive character looking directly at camera, mouth open speaking, animated hand gestures.")
+    else:
+        parts.append("Framing: dynamic cinematic action shot showing the story unfolding in motion.")
     parts.append(f"Visual style: {aesthetic}.")
-    parts.append("Vertical 9:16 cinematic frame, atmospheric depth, no text, no subtitles, no watermark.")
+    parts.append("Vertical 9:16 frame, rich lighting, no text, no subtitles, no speech bubbles, no watermark.")
     return " ".join(parts)
 
 
@@ -201,6 +210,7 @@ def generate_scene_visuals(
                 scene.get("visual_prompt") or "Dark atmospheric cinematic scene",
                 story_bible,
                 visual_style,
+                scene_type=scene.get("scene_type", "story_action"),
             )
             img = provider.generate(full_prompt, style.palette, idx)
             img.save(out_path, format="PNG")

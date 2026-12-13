@@ -69,12 +69,15 @@ def render_story_episode(
             scene_payloads.append(
                 {
                     "sceneOrder": order,
+                    "sceneType": scene.get("scene_type") or "story_action",
+                    "characterEmotion": scene.get("character_emotion") or "emocionado",
                     "visualPath": f"story_assets/{episode_id}/{vis_name}",
                     "audioPath": f"story_assets/{episode_id}/{aud_name}",
                     "durationInFrames": dur_frames,
                     "cameraMotion": scene.get("camera_motion") or "zoom_in",
                     "transition": scene.get("transition") or "cut",
                     "subtitles": scene.get("subtitles") or [],
+                    "speechEnvelope": scene.get("speech_envelope") or [],
                 }
             )
 
