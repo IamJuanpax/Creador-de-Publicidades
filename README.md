@@ -1,101 +1,38 @@
-# AdForge AI — Fábrica Automatizada de Creativos Publicitarios ($0 Cost Stack)
+# StoryForge AI — Generador Automatizado de Historias Serializadas para TikTok (9:16)
 
-Plataforma SaaS / servicio productizado de costo operativo **$0** que transforma fotos crudas de productos en un **Pack de Creativos Publicitarios Listos para Pautar**:
-- **6 imágenes estáticas** (`1080x1920` y `1080x1080`, versiones limpias y con tipografía/CTA).
-- **3 videos dinámicos MP4** a 30fps (`PromoFlash916`, `LifestyleShowcase916`, `CarouselSquare11`) con animaciones `spring`, safe-zones de Reels/TikTok y música libre de derechos.
-- **`copy_ads.txt`** con textos primarios, titulares y CTAs listos para Meta Ads Manager / TikTok Ads, todo empaquetado en `Pack_Creativos_<Producto>.zip`.
-
----
+Pipeline automatizado de costo **$0** que genera series verticales para TikTok con **Biblia de Historia**, **continuidad entre episodios (Parte 1, Parte 2, ...)**, voz en off neural (`edge-tts`), visuales consistentes (`Cloudflare Workers AI` / `Hugging Face` / fallback local) y montaje vertical `1080x1920` con subtítulos sincronizados en **Remotion**.
 
 ## Arquitectura del Monorepo
 
 ```text
 /
-├── web/        # Next.js 14 (App Router, Tailwind CSS, Lucide Icons, Supabase Realtime)
-├── worker/     # Python 3.11+ (Orquestador: Gemini Vision/Copy, rembg, Pillow, Cloudflare/HF/Local, Remotion CLI, ZIP)
-├── renderer/   # Remotion (React + TypeScript + Chromium Headless + FFmpeg)
-└── supabase/   # schema.sql (tabla render_jobs, Realtime, RLS y buckets de Storage)
+├── web/        # Next.js 14 (Dashboard de Series, Biblia, Editor de Guion/Prompts, Progreso en vivo)
+├── worker/     # Python 3.11+ (script_engine, voice_engine, visual_engine, editor_engine, storage_sync)
+├── renderer/   # Remotion (StoryEpisode916: 1080x1920 30fps, movimiento de camara, subtitulos TikTok safe-zone)
+└── supabase/   # schema.sql (tablas series, episodes, scenes + Realtime + buckets story-assets/story-outputs)
 ```
 
----
+## Pipeline por Etapas
+1. **Guion (`worker/script_engine.py`):** Crea o actualiza `story_bible` (personajes, locaciones, estética) y genera 6–8 escenas con hook inicial de 2–3s y cliffhanger final.
+2. **Voz (`worker/voice_engine.py`):** Genera audio por escena con `edge-tts` (gratis) o fallback local, mide duración real y calcula subtítulos sincronizados.
+3. **Visuales (`worker/visual_engine.py`):** Genera imágenes `1080x1920` inyectando los rasgos fijos de la `story_bible`, con caché de reutilización por serie y fallback automático.
+4. **Edición (`worker/editor_engine.py` → `renderer/src/compositions/StoryEpisode916.tsx`):** Ensambla cada escena a su duración exacta, aplica cámara/transiciones, música de fondo suave y subtítulos en zona segura.
+5. **Entrega (`worker/storage_sync.py`):** Exporta `.mp4`, `tiktok_post.txt`, `continuity_state.json` y `Episodio_XX_<Serie>.zip`.
 
-## Cómo funciona (Flujo End-to-End)
+## Puesta en Marcha (Windows PowerShell)
 
-1. **Ingesta (`/web/app/dashboard`):** El usuario sube la foto cruda del producto (y logo opcional), ingresa nombre, precio/oferta, público y tono de marca. La web sube la imagen a Supabase Storage (`raw-uploads`) e inserta un registro `pending` en `render_jobs`.
-2. **Estrategia y Copy (`worker/vision_copy.py`):** El Worker toma el job, envía la imagen a **Google Gemini** (`gemini-2.5-flash`) y obtiene un JSON estricto con categoría, paleta hex y 3 ángulos (Dolor/Solución, Oferta/Urgencia, Aspiracional/Lifestyle).
-3. **Recorte y Composición (`worker/image_engine.py`):**
-   - `rembg` recorta el producto preservando 100% de fidelidad (etiquetas y logos).
-   - `BackgroundProvider` genera 3 fondos con fallback automático: **Cloudflare Workers AI** (`@cf/black-forest-labs/flux-1-schnell`) → **Hugging Face** (`FLUX.1-schnell`) → **Estudio local con Pillow/NumPy** (si no hay keys o se agota la cuota).
-   - Compone sombras realistas y renderiza las 6 imágenes finales.
-4. **Renderizado de Video (`worker/video_bridge.py` → `/renderer`):** Ejecuta `npx remotion render` para generar los 3 videos MP4 usando pistas de `renderer/public/audio/`.
-5. **Empaquetado y Entrega (`worker/storage_sync.py`):** Crea el `.zip`, lo sube a Supabase Storage (`creative-packs`), genera la URL firmada de descarga y actualiza `render_jobs` a `completed`.
-
----
-
-## Requisitos en una PC nueva
-
-- **Node.js 20+** (incluye `npm` y `npx`)
-- **Python 3.11 o 3.12** (`winget install Python.Python.3.11`)
-
----
-
-## Credenciales necesarias (a configurar a mano)
-
-> **Importante:** Los archivos `.env` y `web/.env.local` están en `.gitignore` y **no se suben a Git**. En una computadora nueva debes crearlos a mano.
-
-### 1. Archivo `.env` en la raíz (para el Worker Python)
-Copia `.env.example` a `.env` y completa:
-
-| Variable | Obligatoria | Dónde se obtiene |
-| :--- | :--- | :--- |
-| `LOCAL_TEST_MODE` | Sí | `false` para modo SaaS con Supabase; `true` para probar offline leyendo `worker/test_input/` |
-| `SUPABASE_URL` | En modo SaaS | Supabase → *Project Settings → Data API* (`https://<id>.supabase.co`, **sin** `/rest/v1/`) |
-| `SUPABASE_SERVICE_ROLE_KEY` | En modo SaaS | Supabase → *Project Settings → API Keys → Secret key* (`sb_secret_...`) |
-| `SUPABASE_ANON_KEY` | En modo SaaS | Supabase → *Project Settings → API Keys → Publishable key* (`sb_publishable_...`) |
-| `GEMINI_API_KEY` | Sí (en SaaS) | [Google AI Studio](https://aistudio.google.com) → *Get API key* |
-| `CLOUDFLARE_ACCOUNT_ID` | Opcional | URL del dashboard de Cloudflare (`dash.cloudflare.com/<ACCOUNT_ID>/home`) |
-| `CLOUDFLARE_API_TOKEN` | Opcional | Cloudflare → *My Profile → API Tokens → Create Token* (permiso *Workers AI*) |
-| `HF_API_TOKEN` | Opcional | [Hugging Face Tokens](https://huggingface.co/settings/tokens) (permiso *Read / Inference*) |
-
-### 2. Archivo `web/.env.local` (para el Frontend Next.js)
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://<id>.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_...
-```
-
-### 3. Base de datos Supabase (una sola vez por proyecto)
-En Supabase → **SQL Editor**, ejecuta el contenido de `supabase/schema.sql`.
-
----
-
-## Instalación y Ejecución (Windows PowerShell)
-
-### 1. Instalar dependencias de `renderer` y `web`
-```powershell
-npm --prefix renderer install
-cd renderer; npx remotion browser ensure; cd ..
-npm --prefix web install
-```
-
-### 2. Instalar dependencias de `worker`
-```powershell
-cd worker
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-cd ..
-```
-
-### 3. Ejecutar el sistema
-- **Terminal 1 (Frontend):**
-  ```powershell
-  npm --prefix web run dev
-  ```
-  Abrir `http://localhost:3000/dashboard`.
-
-- **Terminal 2 (Worker):**
-  ```powershell
-  cd worker
-  .\.venv\Scripts\Activate.ps1
-  python main.py
-  ```
+1. **Base de datos Supabase:** Ejecuta `supabase/schema.sql` en el SQL Editor de Supabase.
+2. **Dependencias del Worker:**
+   ```powershell
+   .\worker\.venv\Scripts\pip.exe install -r worker\requirements.txt
+   ```
+3. **Terminal 1 — Web (`Next.js`):**
+   ```powershell
+   npm --prefix web run dev
+   ```
+   Abrir `http://localhost:3000/dashboard`.
+4. **Terminal 2 — Worker (`Python`):**
+   ```powershell
+   cd worker
+   .\.venv\Scripts\python.exe main.py
+   ```

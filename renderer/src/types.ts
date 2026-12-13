@@ -1,73 +1,64 @@
-export type AdAngle = {
-  angle_type: string;
-  hook: string;
-  subheadline: string;
-  cta: string;
-  background_prompt?: string;
-  camera_spec?: string;
-  theme_id?: string;
-  audience_segment?: string;
-  lighting_direction?: string;
-  color_grade?: string;
-  motion_style?: string;
+export type SubtitleChunk = {
+  text: string;
+  startSec: number;
+  endSec: number;
 };
 
-export type AdJobProps = {
-  productName: string;
-  priceTag: string;
-  brandTone: string;
-  dominantColors: string[];
-  angles: AdAngle[];
-  cutoutPath: string;
-  backgroundPaths: string[];
-  logoPath: string;
-  audioTrack: string;
-  iaClipPath?: string;
+export type StorySceneProps = {
+  sceneOrder: number;
+  visualPath: string;
+  audioPath: string;
+  durationInFrames: number;
+  cameraMotion: string; // zoom_in | zoom_out | pan_left | pan_right | dramatic_push
+  transition: string;   // cut | flash | fade
+  subtitles: SubtitleChunk[];
 };
 
-export const DEFAULT_JOB_PROPS: AdJobProps = {
-  productName: 'Producto Estrella',
-  priceTag: '$29.990',
-  brandTone: 'athletic_impact',
-  dominantColors: ['#090D16', '#F97316', '#F8FAFC'],
-  angles: [
+export type StoryEpisodeProps = {
+  seriesTitle: string;
+  episodeNumber: number;
+  episodeTitle: string;
+  colorGrade: string;
+  accentColor: string;
+  bgMusicTrack: string;
+  nextEpisodeHook: string;
+  totalFrames: number;
+  scenes: StorySceneProps[];
+};
+
+export const DEFAULT_STORY_PROPS: StoryEpisodeProps = {
+  seriesTitle: 'La Senal del Subsuelo',
+  episodeNumber: 1,
+  episodeTitle: 'Parte 1: La Puerta Siete',
+  colorGrade: 'dark_thriller',
+  accentColor: '#F59E0B',
+  bgMusicTrack: '',
+  nextEpisodeHook: 'Alguien abrio la puerta desde afuera...',
+  totalFrames: 240,
+  scenes: [
     {
-      angle_type: 'Performance/Solucion',
-      hook: 'Domina cada jugada',
-      subheadline: 'Diseno de alto rendimiento listo para exigirte al maximo',
-      cta: 'Elegi el tuyo hoy',
-      theme_id: 'athletic_impact',
-      audience_segment: 'Atletas y Alto Rendimiento',
-      lighting_direction: 'hard_rim_left',
-      color_grade: 'high_contrast_cinematic',
-      motion_style: 'speed_ramp',
+      sceneOrder: 1,
+      visualPath: '',
+      audioPath: '',
+      durationInFrames: 90,
+      cameraMotion: 'dramatic_push',
+      transition: 'cut',
+      subtitles: [
+        { text: 'A las tres de la manana,', startSec: 0, endSec: 1.5 },
+        { text: 'la radio apagada lo llamo.', startSec: 1.5, endSec: 3.0 },
+      ],
     },
     {
-      angle_type: 'Oferta/Urgencia',
-      hook: 'Edicion limitada hoy',
-      subheadline: 'Stock reducido con envio prioritario y garantia oficial',
-      cta: 'Aprovecha ahora',
-      theme_id: 'flash_promo',
-      audience_segment: 'Cazadores de Oferta',
-      lighting_direction: 'studio_top_spot',
-      color_grade: 'high_contrast_cinematic',
-      motion_style: 'fast_cut',
-    },
-    {
-      angle_type: 'Editorial/Lifestyle',
-      hook: 'Eleva tu estilo diario',
-      subheadline: 'Presencia arquitectonica y materiales nobles en cada detalle',
-      cta: 'Descubri la coleccion',
-      theme_id: 'luxury_editorial',
-      audience_segment: 'Diseno y Estetica',
-      lighting_direction: 'golden_hour_right',
-      color_grade: 'warm_editorial',
-      motion_style: 'editorial_glide',
+      sceneOrder: 2,
+      visualPath: '',
+      audioPath: '',
+      durationInFrames: 90,
+      cameraMotion: 'pan_right',
+      transition: 'flash',
+      subtitles: [
+        { text: 'La senal venia del subsuelo', startSec: 0, endSec: 1.5 },
+        { text: 'clausurado hace veinte anos.', startSec: 1.5, endSec: 3.0 },
+      ],
     },
   ],
-  cutoutPath: '',
-  backgroundPaths: [],
-  logoPath: '',
-  audioTrack: '',
-  iaClipPath: '',
 };

@@ -26,6 +26,8 @@ worker/watch/processed/
 worker/tmp/
 renderer/out/
 renderer/public/job_assets/
+renderer/public/story_assets/
+worker/series_cache/
 *.zip
 *.mp4
 !renderer/public/audio/*.wav

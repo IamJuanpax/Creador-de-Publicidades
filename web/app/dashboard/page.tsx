@@ -5,215 +5,249 @@ import Link from 'next/link';
 import {
   AlertCircle,
   ArrowLeft,
+  BookOpen,
   CheckCircle2,
-  Clock,
   Download,
+  Edit3,
+  Film,
   Loader2,
-  Package,
+  Play,
+  Plus,
   RefreshCw,
+  RotateCcw,
   Sparkles,
-  UploadCloud,
 } from 'lucide-react';
-import { getSupabaseClient, RenderJob } from '@/lib/supabase';
+import { EpisodeRecord, EpisodeStatus, getSupabaseClient, SceneRecord, SeriesRecord } from '@/lib/supabase';
 
-const CREATIVE_THEMES = [
-  { id: 'athletic_impact', label: 'Alto Impacto Deportivo (Nike / Adidas)' },
-  { id: 'urban_streetwear', label: 'Urbano / Streetwear Nocturno' },
-  { id: 'luxury_editorial', label: 'Editorial Premium / Minimalista' },
-  { id: 'daily_ritual', label: 'Lifestyle / Uso Diario Moderno' },
-  { id: 'flash_promo', label: 'Oferta Flash / Alto Contraste' },
-  { id: 'tech_cyber', label: 'Tech / Precision Futurista' },
+const GENRES = [
+  { id: 'suspenso', label: 'Suspenso / Thriller' },
+  { id: 'misterio', label: 'Misterio / Enigmas' },
+  { id: 'terror', label: 'Terror Psicologico' },
+  { id: 'sci-fi', label: 'Sci-Fi / Distopia' },
+  { id: 'relatos_urbanos', label: 'Relatos Urbanos' },
+  { id: 'drama', label: 'Drama / Emotivo' },
 ];
 
-const AUDIENCE_PRESETS = [
-  { id: 'performance', label: 'Atletas / Rendimiento' },
-  { id: 'urban_trend', label: 'Urbano / Tendencia' },
-  { id: 'practical_daily', label: 'Uso Diario / Practico' },
-  { id: 'value_hunter', label: 'Oferta / Impulso' },
-  { id: 'premium_lifestyle', label: 'Diseno / Lujo' },
+const VISUAL_STYLES = [
+  { id: 'cinematic_dark', label: 'Cinematografico Oscuro' },
+  { id: 'noir_thriller', label: 'Neo-Noir Urbano' },
+  { id: 'analog_horror', label: 'Terror Atmosferico' },
+  { id: 'cyberpunk_scifi', label: 'Sci-Fi / Cyberpunk' },
+  { id: 'urban_gritty', label: 'Relato Urbano Realista' },
+  { id: 'dramatic_realism', label: 'Drama Golden Hour' },
 ];
+
+const VOICES = [
+  { id: 'es-AR-TomasNeural', label: 'Tomas (AR — Masculina narrativa)' },
+  { id: 'es-AR-ElenaNeural', label: 'Elena (AR — Femenina expresiva)' },
+  { id: 'es-MX-JorgeNeural', label: 'Jorge (MX — Masculina suspenso)' },
+  { id: 'es-MX-DaliaNeural', label: 'Dalia (MX — Femenina misterio)' },
+  { id: 'es-ES-AlvaroNeural', label: 'Alvaro (ES — Documental)' },
+];
+
+const PIPELINE_STAGES = [
+  { key: 'guion', label: 'Guion' },
+  { key: 'voz', label: 'Voz' },
+  { key: 'visuales', label: 'Visuales' },
+  { key: 'edicion', label: 'Edicion' },
+  { key: 'listo', label: 'Listo' },
+];
+
+function getStageIndex(status: EpisodeStatus): number {
+  switch (status) {
+    case 'pending_script':
+    case 'scripting':
+    case 'awaiting_review':
+      return 0;
+    case 'pending_render':
+    case 'voicing':
+      return 1;
+    case 'visuals':
+      return 2;
+    case 'editing':
+      return 3;
+    case 'completed':
+      return 4;
+    default:
+      return -1;
+  }
+}
 
 export default function DashboardPage() {
-  const [jobs, setJobs] = useState<RenderJob[]>([]);
-  const [configured, setConfigured] = useState<boolean>(true);
-  const [loadingJobs, setLoadingJobs] = useState<boolean>(true);
+  const [seriesList, setSeriesList] = useState<SeriesRecord[]>([]);
+  const [configured, setConfigured] = useState(true);
+  const [loading, setLoading] = useState(true);
 
-  // Formulario
-  const [clientName, setClientName] = useState('');
-  const [productName, setProductName] = useState('');
-  const [priceTag, setPriceTag] = useState('');
-  const [targetAudience, setTargetAudience] = useState('');
-  const [brandTone, setBrandTone] = useState('athletic_impact');
-  const [productFile, setProductFile] = useState<File | null>(null);
-  const [logoFile, setLogoFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
+  // Formulario Nueva Serie
+  const [title, setTitle] = useState('');
+  const [genre, setGenre] = useState('suspenso');
+  const [visualStyle, setVisualStyle] = useState('cinematic_dark');
+  const [premise, setPremise] = useState('');
+  const [continuityRules, setContinuityRules] = useState('');
+  const [voiceId, setVoiceId] = useState('es-AR-TomasNeural');
+  const [reviewBeforeRender, setReviewBeforeRender] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
-  const fetchJobs = useCallback(async () => {
+  // Estado de edicion de guion (cuando status === 'awaiting_review')
+  const [editingEpisodeId, setEditingEpisodeId] = useState<string | null>(null);
+  const [draftScenes, setDraftScenes] = useState<SceneRecord[]>([]);
+  const [savingReview, setSavingReview] = useState(false);
+
+  // Estado de "Siguiente Episodio"
+  const [nextEpTwist, setNextEpTwist] = useState<Record<string, string>>({});
+  const [creatingNextFor, setCreatingNextFor] = useState<string | null>(null);
+
+  const fetchSeries = useCallback(async () => {
     try {
-      const res = await fetch('/api/jobs', { cache: 'no-store' });
+      const res = await fetch('/api/series', { cache: 'no-store' });
       const json = await res.json();
       setConfigured(json.configured !== false);
-      if (Array.isArray(json.jobs)) {
-        setJobs(json.jobs);
+      if (Array.isArray(json.series)) {
+        setSeriesList(json.series);
       }
     } catch {
-      // Silenciar errores transitorios de red
+      // Silenciar errores transitorios
     } finally {
-      setLoadingJobs(false);
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchJobs();
-
+    fetchSeries();
     const supabase = getSupabaseClient();
     if (supabase) {
       const channel = supabase
-        .channel('render_jobs_realtime')
-        .on(
-          'postgres_changes',
-          { event: '*', schema: 'public', table: 'render_jobs' },
-          () => {
-            fetchJobs();
-          }
-        )
+        .channel('storyforge_realtime')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'episodes' }, fetchSeries)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'series' }, fetchSeries)
         .subscribe();
-
       return () => {
         supabase.removeChannel(channel);
       };
     }
-
-    const timer = setInterval(fetchJobs, 5000);
+    const timer = setInterval(fetchSeries, 5000);
     return () => clearInterval(timer);
-  }, [fetchJobs]);
+  }, [fetchSeries]);
 
-  const handleFileSelected = (file: File | null) => {
-    if (!file) return;
-    setProductFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
-  };
-
-  const handleDrop = (e: React.DragEvent<HTMLLabelElement>) => {
-    e.preventDefault();
-    setIsDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file && file.type.startsWith('image/')) {
-      handleFileSelected(file);
-    }
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleCreateSeries = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
-
-    if (!productFile) {
-      setFeedback({ type: 'err', text: 'Sube una imagen cruda del producto para continuar.' });
-      return;
-    }
-
-    const supabase = getSupabaseClient();
-    if (!supabase) {
-      setFeedback({
-        type: 'err',
-        text: 'Supabase no esta configurado en /web/.env.local. Revisa .env.example.',
-      });
-      return;
-    }
-
     setSubmitting(true);
     try {
-      const ts = Date.now();
-      const prodExt = productFile.name.split('.').pop() || 'png';
-      const prodPath = `products/${ts}_${Math.random().toString(36).slice(2, 8)}.${prodExt}`;
-
-      const { error: upErr } = await supabase.storage
-        .from('raw-uploads')
-        .upload(prodPath, productFile, { upsert: false });
-
-      if (upErr) throw new Error(`Error subiendo imagen: ${upErr.message}`);
-
-      const { data: pubProd } = supabase.storage.from('raw-uploads').getPublicUrl(prodPath);
-
-      let logoUrl: string | null = null;
-      if (logoFile) {
-        const logoExt = logoFile.name.split('.').pop() || 'png';
-        const logoPath = `logos/${ts}_logo.${logoExt}`;
-        const { error: logoErr } = await supabase.storage
-          .from('raw-uploads')
-          .upload(logoPath, logoFile, { upsert: false });
-        if (!logoErr) {
-          logoUrl = supabase.storage.from('raw-uploads').getPublicUrl(logoPath).data.publicUrl;
-        }
-      }
-
-      const res = await fetch('/api/jobs', {
+      const res = await fetch('/api/series', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          client_name: clientName.trim() || 'Cliente',
-          product_name: productName.trim(),
-          price_tag: priceTag.trim() || null,
-          target_audience: targetAudience.trim() || null,
-          brand_tone: brandTone,
-          raw_image_url: pubProd.publicUrl,
-          logo_url: logoUrl,
+          title,
+          genre,
+          visual_style: visualStyle,
+          premise,
+          continuity_rules: continuityRules || null,
+          voice_id: voiceId,
+          auto_render: !reviewBeforeRender,
         }),
       });
-
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'No se pudo crear el job');
+      if (!res.ok) throw new Error(json.error || 'Error creando serie');
 
       setFeedback({
         type: 'ok',
-        text: 'Pedido encolado correctamente. El Worker local comenzara a procesarlo en segundos.',
+        text: reviewBeforeRender
+          ? 'Serie creada. El Worker generara el guion y pausara para tu revision.'
+          : 'Serie creada y Episodio 1 encolado para produccion completa.',
       });
-      setProductName('');
-      setPriceTag('');
-      setTargetAudience('');
-      setProductFile(null);
-      setLogoFile(null);
-      setPreviewUrl(null);
-      fetchJobs();
+      setTitle('');
+      setPremise('');
+      setContinuityRules('');
+      fetchSeries();
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'Error inesperado al crear pedido',
-      });
+      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Error inesperado' });
     } finally {
       setSubmitting(false);
     }
   };
 
+  const handleCreateNextEpisode = async (series: SeriesRecord, lastEp: EpisodeRecord) => {
+    setCreatingNextFor(series.id);
+    try {
+      const res = await fetch('/api/episodes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          series_id: series.id,
+          previous_episode_id: lastEp.id,
+          episode_number: lastEp.episode_number + 1,
+          premise_override: nextEpTwist[series.id] || null,
+          voice_id: lastEp.voice_id || voiceId,
+          auto_render: !reviewBeforeRender,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Error creando episodio');
+      setNextEpTwist((prev) => ({ ...prev, [series.id]: '' }));
+      fetchSeries();
+    } catch (err) {
+      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Error al continuar serie' });
+    } finally {
+      setCreatingNextFor(null);
+    }
+  };
+
+  const openReviewEditor = (ep: EpisodeRecord) => {
+    setEditingEpisodeId(ep.id);
+    setDraftScenes(ep.scenes ? ep.scenes.map((s) => ({ ...s })) : []);
+  };
+
+  const handleApproveAndRender = async (epId: string) => {
+    setSavingReview(true);
+    try {
+      const res = await fetch(`/api/episodes/${epId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scenes: draftScenes, status: 'pending_render' }),
+      });
+      if (!res.ok) throw new Error('Error aprobando episodio');
+      setEditingEpisodeId(null);
+      fetchSeries();
+    } catch (err) {
+      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Error al guardar' });
+    } finally {
+      setSavingReview(false);
+    }
+  };
+
+  const handleRetryEpisode = async (ep: EpisodeRecord) => {
+    const nextStatus = ep.scenes && ep.scenes.length > 0 ? 'pending_render' : 'pending_script';
+    await fetch(`/api/episodes/${ep.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: nextStatus }),
+    });
+    fetchSeries();
+  };
+
   return (
     <div className="min-h-screen bg-[#090d16] text-slate-100">
-      <header className="border-b border-slate-800/80 bg-slate-950/50 backdrop-blur">
+      <header className="border-b border-slate-800/80 bg-slate-950/60 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
           <div className="flex items-center gap-4">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 text-sm text-slate-400 transition hover:text-white"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Inicio
+            <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-white">
+              <ArrowLeft className="h-4 w-4" /> Inicio
             </Link>
             <div className="h-4 w-px bg-slate-800" />
             <div className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-indigo-400" />
-              <span className="font-bold tracking-tight">AdForge AI Studio</span>
+              <Sparkles className="h-5 w-5 text-amber-400" />
+              <span className="font-bold tracking-tight">StoryForge AI Studio</span>
             </div>
           </div>
 
           <button
-            onClick={fetchJobs}
+            onClick={fetchSeries}
             className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Actualizar
+            <RefreshCw className="h-3.5 w-3.5" /> Actualizar
           </button>
         </div>
       </header>
@@ -223,119 +257,59 @@ export default function DashboardPage() {
           <div className="mb-6 flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
             <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
             <div>
-              <strong>Modo vista previa (Supabase no configurado):</strong> Agrega{' '}
-              <code className="rounded bg-slate-900 px-1.5 py-0.5 text-xs">NEXT_PUBLIC_SUPABASE_URL</code> y{' '}
-              <code className="rounded bg-slate-900 px-1.5 py-0.5 text-xs">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> en{' '}
-              <code className="rounded bg-slate-900 px-1.5 py-0.5 text-xs">/web/.env.local</code> para encolar
-              trabajos hacia tu Worker local.
+              <strong>Supabase no configurado:</strong> Ejecuta <code>supabase/schema.sql</code> y verifica{' '}
+              <code>web/.env.local</code>.
             </div>
           </div>
         )}
 
         <div className="grid gap-8 lg:grid-cols-12">
-          {/* Formulario de nuevo job */}
-          <section className="lg:col-span-5">
+          {/* Columna Izquierda: Nueva Serie */}
+          <section className="lg:col-span-4">
             <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
-              <h2 className="text-lg font-bold text-white">Nuevo Pack de Creativos</h2>
+              <h2 className="text-lg font-bold text-white">Nueva Serie para TikTok</h2>
               <p className="mt-1 text-xs text-slate-400">
-                Sube la foto cruda del producto; el Worker generara 6 imagenes + 3 videos + copy.
+                Crea la Biblia de Historia y lanza automaticamente el Episodio 1 (9:16).
               </p>
 
-              <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-                {/* Drag & Drop */}
+              <form onSubmit={handleCreateSeries} className="mt-5 space-y-4">
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-300">
-                    Foto cruda del producto *
-                  </label>
-                  <label
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setIsDragging(true);
-                    }}
-                    onDragLeave={() => setIsDragging(false)}
-                    onDrop={handleDrop}
-                    className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition ${
-                      isDragging
-                        ? 'border-indigo-400 bg-indigo-500/10'
-                        : 'border-slate-700 bg-slate-950/50 hover:border-slate-500'
-                    }`}
-                  >
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => handleFileSelected(e.target.files?.[0] || null)}
-                    />
-                    {previewUrl ? (
-                      <div className="space-y-2">
-                        <img
-                          src={previewUrl}
-                          alt="Preview"
-                          className="mx-auto max-h-40 rounded-lg object-contain"
-                        />
-                        <p className="text-xs text-indigo-300">{productFile?.name}</p>
-                      </div>
-                    ) : (
-                      <>
-                        <UploadCloud className="mb-2 h-8 w-8 text-slate-400" />
-                        <p className="text-sm font-medium text-slate-200">
-                          Arrastra tu imagen o haz clic aqui
-                        </p>
-                        <p className="mt-1 text-xs text-slate-500">JPG, PNG o WEBP</p>
-                      </>
-                    )}
-                  </label>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">Titulo de la serie *</label>
+                  <input
+                    type="text"
+                    required
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="Ej. La Senal del Subsuelo"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
+                  />
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-300">Cliente / Marca</label>
-                    <input
-                      type="text"
-                      value={clientName}
-                      onChange={(e) => setClientName(e.target.value)}
-                      placeholder="Ej. Tienda Urbana"
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-300">Producto *</label>
-                    <input
-                      type="text"
-                      required
-                      value={productName}
-                      onChange={(e) => setProductName(e.target.value)}
-                      placeholder="Ej. Auriculares Pro X"
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-300">
-                      Precio / Oferta (opcional)
-                    </label>
-                    <input
-                      type="text"
-                      value={priceTag}
-                      onChange={(e) => setPriceTag(e.target.value)}
-                      placeholder="Ej. $29.990 · 20% OFF"
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-300">
-                      Direccion de Arte / Tema
-                    </label>
+                    <label className="mb-1 block text-xs font-medium text-slate-300">Genero</label>
                     <select
-                      value={brandTone}
-                      onChange={(e) => setBrandTone(e.target.value)}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                      value={genre}
+                      onChange={(e) => setGenre(e.target.value)}
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
                     >
-                      {CREATIVE_THEMES.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.label}
+                      {GENRES.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-300">Estilo Visual</label>
+                    <select
+                      value={visualStyle}
+                      onChange={(e) => setVisualStyle(e.target.value)}
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
+                    >
+                      {VISUAL_STYLES.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.label}
                         </option>
                       ))}
                     </select>
@@ -343,45 +317,54 @@ export default function DashboardPage() {
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-300">
-                    Publico objetivo (elige perfil o escribe uno)
-                  </label>
-                  <div className="mb-2 flex flex-wrap gap-1.5">
-                    {AUDIENCE_PRESETS.map((aud) => (
-                      <button
-                        key={aud.id}
-                        type="button"
-                        onClick={() => setTargetAudience(aud.label)}
-                        className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
-                          targetAudience === aud.label
-                            ? 'border-indigo-500 bg-indigo-500/20 text-indigo-200'
-                            : 'border-slate-700 bg-slate-950 text-slate-400 hover:border-slate-500 hover:text-slate-200'
-                        }`}
-                      >
-                        {aud.label}
-                      </button>
-                    ))}
-                  </div>
-                  <input
-                    type="text"
-                    value={targetAudience}
-                    onChange={(e) => setTargetAudience(e.target.value)}
-                    placeholder="Ej. Runners y deportistas 20-40 anos"
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                  <label className="mb-1 block text-xs font-medium text-slate-300">Premisa / Idea inicial *</label>
+                  <textarea
+                    required
+                    rows={3}
+                    value={premise}
+                    onChange={(e) => setPremise(e.target.value)}
+                    placeholder="Ej. Un guardia nocturno escucha su nombre en una radio desconectada y descubre un subsuelo clausurado..."
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-300">
-                    Logo PNG transparente (opcional)
+                    Reglas de continuidad (opcional)
                   </label>
                   <input
-                    type="file"
-                    accept="image/png,image/webp"
-                    onChange={(e) => setLogoFile(e.target.files?.[0] || null)}
-                    className="w-full text-xs text-slate-400 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-800 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-200 hover:file:bg-slate-700"
+                    type="text"
+                    value={continuityRules}
+                    onChange={(e) => setContinuityRules(e.target.value)}
+                    placeholder="Ej. Protagonista siempre con campera azul y linterna de bronce"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
                   />
                 </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">Voz narrativa (Edge-TTS Gratis)</label>
+                  <select
+                    value={voiceId}
+                    onChange={(e) => setVoiceId(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
+                  >
+                    {VOICES.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={reviewBeforeRender}
+                    onChange={(e) => setReviewBeforeRender(e.target.checked)}
+                    className="h-4 w-4 rounded accent-amber-500"
+                  />
+                  Pausar tras generar guion para revisar/editar escenas antes de renderizar
+                </label>
 
                 {feedback && (
                   <div
@@ -398,135 +381,268 @@ export default function DashboardPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-50"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-3 text-sm font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-50"
                 >
-                  {submitting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Enviando a la cola...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="h-4 w-4" />
-                      Generar Pack Publicitario
-                    </>
-                  )}
+                  {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                  Crear Serie + Episodio 1
                 </button>
               </form>
             </div>
           </section>
 
-          {/* Cola de trabajos */}
-          <section className="lg:col-span-7">
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-lg font-bold text-white">Cola de Produccion</h2>
-                <span className="text-xs text-slate-400">{jobs.length} pedidos recientes</span>
-              </div>
-
-              {loadingJobs ? (
-                <div className="flex items-center justify-center py-16 text-slate-400">
-                  <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                  Cargando pedidos...
+          {/* Columna Derecha: Series y Episodios */}
+          <section className="lg:col-span-8">
+            <div className="space-y-6">
+              {loading ? (
+                <div className="flex items-center justify-center rounded-2xl border border-slate-800 bg-slate-900/50 py-20 text-slate-400">
+                  <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Cargando series...
                 </div>
-              ) : jobs.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-800 py-16 text-center">
-                  <Package className="mx-auto mb-3 h-10 w-10 text-slate-600" />
-                  <p className="text-sm font-medium text-slate-300">No hay pedidos todavia</p>
+              ) : seriesList.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 py-20 text-center">
+                  <BookOpen className="mx-auto mb-3 h-10 w-10 text-slate-600" />
+                  <p className="text-sm font-medium text-slate-300">Todavia no creaste ninguna serie</p>
                   <p className="mt-1 text-xs text-slate-500">
-                    Crea tu primer pack desde el formulario o usa LOCAL_TEST_MODE=True en el Worker.
+                    Escribe una premisa a la izquierda para generar la Biblia de Historia y el Episodio 1.
                   </p>
                 </div>
               ) : (
-                <div className="space-y-3">
-                  {jobs.map((job) => (
-                    <div
-                      key={job.id}
-                      className="flex flex-col justify-between gap-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4 sm:flex-row sm:items-center"
-                    >
-                      <div className="flex items-start gap-3.5">
-                        <img
-                          src={job.raw_image_url}
-                          alt={job.product_name}
-                          className="h-14 w-14 rounded-lg border border-slate-800 bg-slate-900 object-cover"
-                        />
+                seriesList.map((series) => {
+                  const episodes = series.episodes ?? [];
+                  const lastEp = episodes[episodes.length - 1];
+                  const canCreateNext =
+                    lastEp && (lastEp.status === 'completed' || lastEp.status === 'awaiting_review');
+
+                  return (
+                    <div key={series.id} className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
+                      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800 pb-4">
                         <div>
                           <div className="flex items-center gap-2">
-                            <h3 className="font-semibold text-white">{job.product_name}</h3>
-                            <StatusBadge status={job.status} />
+                            <h3 className="text-xl font-bold text-white">{series.title}</h3>
+                            <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase text-amber-300">
+                              {series.genre}
+                            </span>
+                            <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] text-slate-300">
+                              {series.visual_style}
+                            </span>
                           </div>
-                          <p className="mt-0.5 text-xs text-slate-400">
-                            {job.client_name} · Tono: {job.brand_tone}
-                            {job.price_tag ? ` · ${job.price_tag}` : ''}
-                          </p>
-                          {job.ai_strategy_json?.angles && job.ai_strategy_json.angles.length > 0 && (
-                            <div className="mt-2 flex flex-wrap gap-1.5">
-                              {job.ai_strategy_json.angles.map((a, i) => (
-                                <span
-                                  key={i}
-                                  className="rounded-md border border-slate-800 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-300"
-                                >
-                                  {a.theme_id || a.angle_type}: &ldquo;{a.hook}&rdquo;
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                          {job.error_log && (
-                            <p className="mt-1 text-xs text-rose-400">{job.error_log}</p>
-                          )}
+                          <p className="mt-1 text-xs text-slate-400">{series.premise}</p>
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-2">
-                        {job.status === 'completed' && job.output_zip_url && (
-                          <a
-                            href={job.output_zip_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500"
-                          >
-                            <Download className="h-4 w-4" />
-                            Descargar ZIP
-                          </a>
-                        )}
+                      {/* Story Bible resumida */}
+                      {series.story_bible?.characters && series.story_bible.characters.length > 0 && (
+                        <details className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs">
+                          <summary className="cursor-pointer font-semibold text-amber-300">
+                            Biblia de Historia ({series.story_bible.characters.length} personajes ·{' '}
+                            {series.story_bible.locations?.length || 0} locaciones)
+                          </summary>
+                          <div className="mt-3 space-y-2 text-slate-300">
+                            {series.story_bible.characters.map((c, idx) => (
+                              <div key={idx} className="rounded-lg bg-slate-900 p-2">
+                                <strong className="text-white">{c.name}</strong> ({c.role}): {c.visual_traits}
+                              </div>
+                            ))}
+                          </div>
+                        </details>
+                      )}
+
+                      {/* Lista de episodios */}
+                      <div className="mt-4 space-y-4">
+                        {episodes.map((ep) => {
+                          const stageIdx = getStageIndex(ep.status);
+                          const isEditing = editingEpisodeId === ep.id;
+
+                          return (
+                            <div
+                              key={ep.id}
+                              className="rounded-xl border border-slate-800 bg-slate-950/70 p-4"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                  <div className="flex items-center gap-2">
+                                    <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] font-bold text-amber-300">
+                                      PARTE {ep.episode_number}
+                                    </span>
+                                    <h4 className="font-semibold text-white">
+                                      {ep.title || `Episodio ${ep.episode_number}`}
+                                    </h4>
+                                  </div>
+                                  {ep.summary && (
+                                    <p className="mt-1 text-xs text-slate-400">{ep.summary}</p>
+                                  )}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {ep.status === 'awaiting_review' && (
+                                    <button
+                                      onClick={() => openReviewEditor(ep)}
+                                      className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
+                                    >
+                                      <Edit3 className="h-3.5 w-3.5" /> Revisar y Renderizar
+                                    </button>
+                                  )}
+                                  {ep.status === 'failed' && (
+                                    <button
+                                      onClick={() => handleRetryEpisode(ep)}
+                                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/25"
+                                    >
+                                      <RotateCcw className="h-3.5 w-3.5" /> Reintentar
+                                    </button>
+                                  )}
+                                  {ep.status === 'completed' && ep.output_video_url && (
+                                    <a
+                                      href={ep.output_video_url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
+                                    >
+                                      <Play className="h-3.5 w-3.5" /> Ver MP4
+                                    </a>
+                                  )}
+                                  {ep.status === 'completed' && ep.output_pack_url && (
+                                    <a
+                                      href={ep.output_pack_url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                                    >
+                                      <Download className="h-3.5 w-3.5" /> Pack ZIP
+                                    </a>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Barra de progreso por etapas */}
+                              <div className="mt-3 grid grid-cols-5 gap-1.5">
+                                {PIPELINE_STAGES.map((st, idx) => {
+                                  const isDone = ep.status === 'completed' || stageIdx > idx;
+                                  const isCurrent = ep.status !== 'completed' && ep.status !== 'failed' && stageIdx === idx;
+                                  return (
+                                    <div
+                                      key={st.key}
+                                      className={`flex items-center justify-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium ${
+                                        isDone
+                                          ? 'bg-emerald-500/15 text-emerald-300'
+                                          : isCurrent
+                                            ? 'border border-amber-500/40 bg-amber-500/15 text-amber-200'
+                                            : 'bg-slate-900 text-slate-500'
+                                      }`}
+                                    >
+                                      {isDone ? (
+                                        <CheckCircle2 className="h-3 w-3" />
+                                      ) : isCurrent ? (
+                                        <Loader2 className="h-3 w-3 animate-spin" />
+                                      ) : null}
+                                      {st.label}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+
+                              {ep.next_episode_hook && (
+                                <p className="mt-2.5 text-[11px] text-amber-300/90">
+                                  <strong>Cliffhanger:</strong> {ep.next_episode_hook}
+                                </p>
+                              )}
+
+                              {ep.error_log && (
+                                <p className="mt-2 rounded-lg border border-rose-500/30 bg-rose-500/10 p-2 text-xs text-rose-300">
+                                  {ep.error_log}
+                                </p>
+                              )}
+
+                              {/* Editor de Guion / Prompts antes de renderizar */}
+                              {isEditing && (
+                                <div className="mt-4 space-y-3 border-t border-slate-800 pt-4">
+                                  <div className="flex items-center justify-between">
+                                    <h5 className="text-xs font-bold uppercase text-amber-300">
+                                      Editar Escenas y Prompts Visuales
+                                    </h5>
+                                    <button
+                                      onClick={() => setEditingEpisodeId(null)}
+                                      className="text-xs text-slate-400 hover:text-white"
+                                    >
+                                      Cancelar
+                                    </button>
+                                  </div>
+                                  {draftScenes.map((sc, i) => (
+                                    <div key={sc.id} className="space-y-2 rounded-lg border border-slate-800 bg-slate-900 p-3">
+                                      <div className="text-[11px] font-bold text-slate-400">
+                                        Escena {sc.scene_order} ({sc.camera_motion})
+                                      </div>
+                                      <textarea
+                                        rows={2}
+                                        value={sc.narration_text}
+                                        onChange={(e) => {
+                                          const copy = [...draftScenes];
+                                          copy[i] = { ...copy[i], narration_text: e.target.value };
+                                          setDraftScenes(copy);
+                                        }}
+                                        className="w-full rounded border border-slate-700 bg-slate-950 p-2 text-xs text-white"
+                                        placeholder="Narracion en espanol"
+                                      />
+                                      <textarea
+                                        rows={2}
+                                        value={sc.visual_prompt}
+                                        onChange={(e) => {
+                                          const copy = [...draftScenes];
+                                          copy[i] = { ...copy[i], visual_prompt: e.target.value };
+                                          setDraftScenes(copy);
+                                        }}
+                                        className="w-full rounded border border-slate-700 bg-slate-950 p-2 text-xs text-slate-300"
+                                        placeholder="Prompt visual en ingles"
+                                      />
+                                    </div>
+                                  ))}
+                                  <button
+                                    onClick={() => handleApproveAndRender(ep.id)}
+                                    disabled={savingReview}
+                                    className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
+                                  >
+                                    {savingReview ? <Loader2 className="h-4 w-4 animate-spin" /> : <Film className="h-4 w-4" />}
+                                    Aprobar Guion y Renderizar Video
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
+
+                      {/* Generador de Siguiente Episodio con Continuidad */}
+                      {canCreateNext && (
+                        <div className="mt-4 flex flex-col gap-2 rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 sm:flex-row">
+                          <input
+                            type="text"
+                            value={nextEpTwist[series.id] || ''}
+                            onChange={(e) =>
+                              setNextEpTwist((prev) => ({ ...prev, [series.id]: e.target.value }))
+                            }
+                            placeholder={`Giro opcional para la Parte ${lastEp.episode_number + 1} (o dejar vacio para continuar el cliffhanger)`}
+                            className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
+                          />
+                          <button
+                            onClick={() => handleCreateNextEpisode(series, lastEp)}
+                            disabled={creatingNextFor === series.id}
+                            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-50"
+                          >
+                            {creatingNextFor === series.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Plus className="h-3.5 w-3.5" />
+                            )}
+                            Generar Parte {lastEp.episode_number + 1}
+                          </button>
+                        </div>
+                      )}
                     </div>
-                  ))}
-                </div>
+                  );
+                })
               )}
             </div>
           </section>
         </div>
       </main>
     </div>
-  );
-}
-
-function StatusBadge({ status }: { status: RenderJob['status'] }) {
-  if (status === 'completed') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
-        <CheckCircle2 className="h-3 w-3" /> Completado
-      </span>
-    );
-  }
-  if (status === 'processing') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-medium text-indigo-300">
-        <Loader2 className="h-3 w-3 animate-spin" /> Renderizando
-      </span>
-    );
-  }
-  if (status === 'failed') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-medium text-rose-300">
-        <AlertCircle className="h-3 w-3" /> Error
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
-      <Clock className="h-3 w-3" /> En cola
-    </span>
   );
 }

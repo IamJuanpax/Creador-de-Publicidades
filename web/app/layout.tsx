@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'AdForge AI — Fabrica Automatizada de Creativos Publicitarios',
+  title: 'StoryForge AI — Historias Serializadas para TikTok (9:16)',
   description:
-    'Transforma fotos crudas de productos en packs de creativos listos para pautar en Meta Ads y TikTok Ads.',
+    'Genera series verticales para TikTok con Biblia de Historia, continuidad entre episodios, voz en off neural, visuales consistentes y subtitulos sincronizados.',
 };
 
 export default function RootLayout({

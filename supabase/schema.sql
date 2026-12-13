@@ -1,64 +1,134 @@
 -- ==============================================================================
--- AdForge AI — Supabase PostgreSQL Schema & Storage Setup
+-- StoryForge AI — Supabase PostgreSQL Schema (Historias Serializadas TikTok 9:16)
 -- ==============================================================================
 
--- 1. Tabla principal de cola de trabajos
-create table if not exists public.render_jobs (
+-- 1. Tabla de Series / Historias (contiene la Story Bible y reglas de continuidad)
+create table if not exists public.series (
   id uuid primary key default gen_random_uuid(),
   created_at timestamptz default now(),
-  client_name text not null,
-  product_name text not null,
-  price_tag text,
-  target_audience text,
-  brand_tone text default 'moderno',
-  raw_image_url text not null,
-  logo_url text,
-  status text default 'pending' check (status in ('pending', 'processing', 'completed', 'failed')),
-  ai_strategy_json jsonb,
-  output_zip_url text,
+  updated_at timestamptz default now(),
+  title text not null,
+  genre text not null default 'suspenso', -- misterio | suspenso | terror | sci-fi | relatos_urbanos | drama
+  visual_style text not null default 'cinematic_dark',
+  premise text not null,
+  continuity_rules text,
+  story_bible jsonb default '{}'::jsonb
+);
+
+-- 2. Tabla de Episodios (Parte 1, Parte 2, ... con memoria de continuidad)
+create table if not exists public.episodes (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz default now(),
+  series_id uuid not null references public.series(id) on delete cascade,
+  episode_number int not null default 1,
+  previous_episode_id uuid references public.episodes(id) on delete set null,
+  title text,
+  premise_override text,
+  summary text,
+  next_episode_hook text,
+  continuity_updates jsonb default '{}'::jsonb,
+  script_json jsonb,
+  status text not null default 'pending_script' check (
+    status in (
+      'pending_script',
+      'scripting',
+      'awaiting_review',
+      'pending_render',
+      'voicing',
+      'visuals',
+      'editing',
+      'completed',
+      'failed'
+    )
+  ),
+  auto_render boolean not null default true,
+  voice_id text default 'es-AR-TomasNeural',
+  output_video_url text,
+  output_pack_url text,
   error_log text
 );
 
--- Indice para polling eficiente del Worker local
-create index if not exists idx_render_jobs_status_created
-  on public.render_jobs (status, created_at asc);
+-- 3. Tabla de Escenas por Episodio
+create table if not exists public.scenes (
+  id uuid primary key default gen_random_uuid(),
+  episode_id uuid not null references public.episodes(id) on delete cascade,
+  scene_order int not null,
+  narration_text text not null,
+  visual_prompt text not null,
+  camera_motion text not null default 'zoom_in',
+  transition text not null default 'cut',
+  estimated_duration_sec numeric(5,2) default 5.0,
+  actual_duration_sec numeric(5,2),
+  audio_url text,
+  visual_url text,
+  reuse_scene_key text
+);
 
--- 2. Habilitar Realtime en render_jobs para el Dashboard Next.js
-alter publication supabase_realtime add table public.render_jobs;
+-- Indices para polling eficiente y consultas por serie/episodio
+create index if not exists idx_episodes_status_created
+  on public.episodes (status, created_at asc);
 
--- 3. RLS basico (ajustar segun autenticacion de clientes si se habilita Auth)
-alter table public.render_jobs enable row level security;
+create index if not exists idx_episodes_series_number
+  on public.episodes (series_id, episode_number asc);
 
-create policy "Permitir lectura publica de jobs"
-  on public.render_jobs for select
-  using (true);
+create index if not exists idx_scenes_episode_order
+  on public.scenes (episode_id, scene_order asc);
 
-create policy "Permitir insercion publica de jobs"
-  on public.render_jobs for insert
-  with check (true);
+-- Permisos explicitos para roles de Supabase (compatible con sb_publishable / sb_secret)
+grant select, insert, update, delete on table public.series to anon, authenticated, service_role;
+grant select, insert, update, delete on table public.episodes to anon, authenticated, service_role;
+grant select, insert, update, delete on table public.scenes to anon, authenticated, service_role;
 
-create policy "Permitir actualizacion de jobs"
-  on public.render_jobs for update
-  using (true);
+-- Habilitar Realtime para seguimiento en vivo de etapas en el Dashboard
+do $$
+begin
+  alter publication supabase_realtime add table public.series;
+exception when duplicate_object then null;
+end $$;
 
--- 4. Buckets de Storage (ejecutar o crear desde Supabase Dashboard -> Storage)
+do $$
+begin
+  alter publication supabase_realtime add table public.episodes;
+exception when duplicate_object then null;
+end $$;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.scenes;
+exception when duplicate_object then null;
+end $$;
+
+-- RLS basico (ajustar si se agrega Auth multiusuario)
+alter table public.series enable row level security;
+alter table public.episodes enable row level security;
+alter table public.scenes enable row level security;
+
+drop policy if exists "Public access series" on public.series;
+create policy "Public access series" on public.series for all using (true) with check (true);
+
+drop policy if exists "Public access episodes" on public.episodes;
+create policy "Public access episodes" on public.episodes for all using (true) with check (true);
+
+drop policy if exists "Public access scenes" on public.scenes;
+create policy "Public access scenes" on public.scenes for all using (true) with check (true);
+
+-- Buckets de Storage para assets y videos finales
 insert into storage.buckets (id, name, public)
-values ('raw-uploads', 'raw-uploads', true)
+values ('story-assets', 'story-assets', true)
 on conflict (id) do nothing;
 
 insert into storage.buckets (id, name, public)
-values ('creative-packs', 'creative-packs', false)
+values ('story-outputs', 'story-outputs', true)
 on conflict (id) do nothing;
 
--- Politicas de Storage para raw-uploads (lectura/escritura desde frontend)
-create policy "Public read raw-uploads"
-  on storage.objects for select
-  using (bucket_id = 'raw-uploads');
+drop policy if exists "Public read story-assets" on storage.objects;
+create policy "Public read story-assets" on storage.objects for select using (bucket_id = 'story-assets');
 
-create policy "Public upload raw-uploads"
-  on storage.objects for insert
-  with check (bucket_id = 'raw-uploads');
+drop policy if exists "Public write story-assets" on storage.objects;
+create policy "Public write story-assets" on storage.objects for insert with check (bucket_id = 'story-assets');
 
--- Nota Free Tier (1GB Storage):
--- Programar un Edge Function o pg_cron (si esta disponible) para limpiar
--- archivos y registros con created_at < now() - interval '7 days'.
+drop policy if exists "Public read story-outputs" on storage.objects;
+create policy "Public read story-outputs" on storage.objects for select using (bucket_id = 'story-outputs');
+
+drop policy if exists "Public write story-outputs" on storage.objects;
+create policy "Public write story-outputs" on storage.objects for insert with check (bucket_id = 'story-outputs');
