@@ -20,10 +20,14 @@ COMPOSITIONS = [
 
 def _pick_audio_track(brand_tone: str) -> str:
     tone = (brand_tone or "").lower()
-    if any(k in tone for k in ("urgente", "promo", "energ", "flash", "deport")):
+    if any(k in tone for k in ("athlet", "urgente", "promo", "energ", "flash", "deport")):
         candidate = "audio/energetico.wav"
-    elif any(k in tone for k in ("tech", "futur", "innov", "gadget", "digital")):
+    elif any(k in tone for k in ("urban", "street", "neon")):
+        candidate = "audio/urbano.wav"
+    elif any(k in tone for k in ("tech", "futur", "innov", "gadget", "digital", "cyber")):
         candidate = "audio/tech.wav"
+    elif any(k in tone for k in ("daily", "minimal")):
+        candidate = "audio/minimal.wav"
     else:
         candidate = "audio/elegante.wav"
 

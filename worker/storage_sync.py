@@ -40,6 +40,8 @@ def build_copy_ads_txt(
         lines.extend(
             [
                 f"--- ANGULO {idx}: {angle.get('angle_type', 'Variante')} ---",
+                f"TEMA VISUAL: {angle.get('theme_id', 'N/A')} | PUBLICO: {angle.get('audience_segment', 'General')}",
+                f"CAMARA / COLOR: {angle.get('camera_spec', '')} [{angle.get('color_grade', '')}]",
                 f"HOOK (Texto en pantalla / Titular): {angle.get('hook', '')}",
                 f"TEXTO PRIMARIO (Meta Ads): {angle.get('hook', '')}. {angle.get('subheadline', '')}",
                 f"DESCRIPCION: {angle.get('subheadline', '')}",

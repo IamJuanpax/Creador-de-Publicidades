@@ -1,84 +1,80 @@
 import React from 'react';
 import { AbsoluteFill, Img, Sequence, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { AdJobProps } from '../types';
-import { KenBurnsBackground, ProductHero, SafeAudio, bodyFont, headingFont } from '../components/AdSceneShared';
+import {
+  EditorialKicker,
+  KenBurnsBackground,
+  KineticHeadline,
+  ProductHero,
+  SafeAudio,
+  SceneFlashTransition,
+  bodyFont,
+  headingFont,
+} from '../components/AdSceneShared';
 
 export const LifestyleShowcase916: React.FC<AdJobProps> = (props) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  const primaryBg = props.dominantColors?.[0] || '#1E293B';
-  const accent = props.dominantColors?.[1] || '#6366F1';
+  const primaryBg = props.dominantColors?.[0] || '#1C1917';
+  const accent = props.dominantColors?.[1] || '#D97706';
   const angle = props.angles?.[2] || props.angles?.[0];
   const angleBenefit = props.angles?.[0] || angle;
+  const grade = angle?.color_grade || 'warm_editorial';
 
-  const cardSpring = spring({ frame: Math.max(0, frame - 90), fps, config: { damping: 16, stiffness: 100 } });
-  const ctaSpring = spring({ frame: Math.max(0, frame - 210), fps, config: { damping: 14, stiffness: 110 } });
+  const cardSpring = spring({ frame: Math.max(0, frame - 92), fps, config: { damping: 16, stiffness: 105 } });
+  const ctaSpring = spring({ frame: Math.max(0, frame - 210), fps, config: { damping: 14, stiffness: 115 } });
 
   return (
     <AbsoluteFill style={{ backgroundColor: primaryBg }}>
       <SafeAudio audioTrack={props.audioTrack} />
 
-      {/* Escena 1 (0-3s): Showcase limpio + Hook Aspiracional */}
-      <Sequence from={0} durationInFrames={95}>
+      {/* Escena 1 (0-3s): Showcase Editorial + Titular Kicker */}
+      <Sequence from={0} durationInFrames={90}>
         <KenBurnsBackground
           src={props.backgroundPaths?.[2] || props.backgroundPaths?.[0]}
           fallbackColor={primaryBg}
           accentColor={accent}
-          zoomFrom={1.0}
-          zoomTo={1.09}
+          motionStyle={angle?.motion_style || 'editorial_glide'}
+          colorGrade={grade}
+          panDirection="up"
         />
         <AbsoluteFill
           style={{
-            paddingTop: 190,
+            paddingTop: 185,
             paddingBottom: 280,
-            paddingLeft: 84,
+            paddingLeft: 80,
             paddingRight: 100,
             justifyContent: 'space-between',
             alignItems: 'center',
           }}
         >
           <div style={{ textAlign: 'center' }}>
-            <div
-              style={{
-                color: '#CBD5E1',
-                fontFamily: bodyFont,
-                fontSize: 26,
-                fontWeight: 600,
-                letterSpacing: 3,
-                textTransform: 'uppercase',
-                marginBottom: 14,
-              }}
-            >
-              {props.productName}
-            </div>
-            <h1
-              style={{
-                margin: 0,
-                color: '#FFFFFF',
-                fontFamily: headingFont,
-                fontSize: 64,
-                fontWeight: 800,
-                lineHeight: 1.1,
-                textShadow: '0 8px 26px rgba(0,0,0,0.45)',
-              }}
-            >
-              {angle?.hook || 'Diseno que inspira'}
-            </h1>
+            <EditorialKicker text={props.productName} accentColor={accent} />
+            <KineticHeadline text={angle?.hook || 'Diseno que inspira'} fontSize={64} uppercase={false} />
           </div>
 
-          <ProductHero cutoutPath={props.cutoutPath} productName={props.productName} maxWidth={720} maxHeight={780} />
+          <ProductHero
+            cutoutPath={props.cutoutPath}
+            productName={props.productName}
+            accentColor={accent}
+            motionStyle={angle?.motion_style || 'editorial_glide'}
+            maxWidth={720}
+            maxHeight={770}
+          />
         </AbsoluteFill>
+        <SceneFlashTransition accentColor={accent} />
       </Sequence>
 
-      {/* Escena 2 (3-7s): Tarjeta Glassmorphism con beneficio */}
-      <Sequence from={95} durationInFrames={115}>
+      {/* Escena 2 (3-7s): Glassmorphism Benefit Card + Paneo Cinematografico */}
+      <Sequence from={90} durationInFrames={118}>
         <KenBurnsBackground
           src={props.backgroundPaths?.[0]}
           fallbackColor={primaryBg}
           accentColor={accent}
-          zoomFrom={1.04}
-          zoomTo={1.12}
+          motionStyle="kinetic_pan"
+          colorGrade={grade}
+          panDirection="right"
         />
         <AbsoluteFill
           style={{
@@ -90,18 +86,26 @@ export const LifestyleShowcase916: React.FC<AdJobProps> = (props) => {
             alignItems: 'center',
           }}
         >
-          <ProductHero cutoutPath={props.cutoutPath} productName={props.productName} maxWidth={680} maxHeight={700} />
+          <ProductHero
+            cutoutPath={props.cutoutPath}
+            productName={props.productName}
+            accentColor={accent}
+            motionStyle="editorial_glide"
+            maxWidth={680}
+            maxHeight={680}
+          />
 
           <div
             style={{
               width: '100%',
-              backgroundColor: 'rgba(15, 23, 42, 0.72)',
-              backdropFilter: 'blur(16px)',
-              border: '1px solid rgba(255,255,255,0.22)',
+              backgroundColor: 'rgba(9, 13, 22, 0.78)',
+              backdropFilter: 'blur(18px)',
+              border: '1px solid rgba(255,255,255,0.24)',
               borderRadius: 32,
               padding: '34px 38px',
               textAlign: 'center',
-              transform: `translateY(${interpolate(cardSpring, [0, 1], [50, 0])}px)`,
+              boxShadow: '0 24px 48px rgba(0,0,0,0.45)',
+              transform: `translateY(${interpolate(cardSpring, [0, 1], [54, 0])}px)`,
               opacity: cardSpring,
             }}
           >
@@ -110,7 +114,7 @@ export const LifestyleShowcase916: React.FC<AdJobProps> = (props) => {
                 color: '#FFFFFF',
                 fontFamily: headingFont,
                 fontSize: 40,
-                fontWeight: 800,
+                fontWeight: 900,
                 marginBottom: 12,
               }}
             >
@@ -128,22 +132,24 @@ export const LifestyleShowcase916: React.FC<AdJobProps> = (props) => {
             </div>
           </div>
         </AbsoluteFill>
+        <SceneFlashTransition accentColor={accent} />
       </Sequence>
 
-      {/* Escena 3 (7-10s): Cierre elegante con precio y CTA */}
-      <Sequence from={210} durationInFrames={90}>
+      {/* Escena 3 (7-10s): Cierre Editorial con Precio y CTA */}
+      <Sequence from={208} durationInFrames={92}>
         <KenBurnsBackground
           src={props.backgroundPaths?.[1] || props.backgroundPaths?.[0]}
           fallbackColor={primaryBg}
           accentColor={accent}
-          zoomFrom={1.06}
-          zoomTo={1.0}
+          motionStyle="editorial_glide"
+          colorGrade={grade}
+          panDirection="left"
         />
         <AbsoluteFill
           style={{
-            paddingTop: 190,
+            paddingTop: 185,
             paddingBottom: 290,
-            paddingLeft: 84,
+            paddingLeft: 80,
             paddingRight: 100,
             justifyContent: 'space-between',
             alignItems: 'center',
@@ -152,10 +158,28 @@ export const LifestyleShowcase916: React.FC<AdJobProps> = (props) => {
           {props.logoPath ? (
             <Img src={staticFile(props.logoPath)} style={{ maxHeight: 84, maxWidth: 250, objectFit: 'contain' }} />
           ) : (
-            <div style={{ height: 40 }} />
+            <div
+              style={{
+                color: '#CBD5E1',
+                fontFamily: headingFont,
+                fontSize: 26,
+                fontWeight: 700,
+                letterSpacing: 3,
+                textTransform: 'uppercase',
+              }}
+            >
+              {angle?.audience_segment || props.productName}
+            </div>
           )}
 
-          <ProductHero cutoutPath={props.cutoutPath} productName={props.productName} maxWidth={620} maxHeight={620} />
+          <ProductHero
+            cutoutPath={props.cutoutPath}
+            productName={props.productName}
+            accentColor={accent}
+            motionStyle="editorial_glide"
+            maxWidth={620}
+            maxHeight={620}
+          />
 
           <div style={{ textAlign: 'center', opacity: ctaSpring }}>
             {props.priceTag ? (
@@ -163,9 +187,10 @@ export const LifestyleShowcase916: React.FC<AdJobProps> = (props) => {
                 style={{
                   color: '#FFFFFF',
                   fontFamily: headingFont,
-                  fontSize: 44,
-                  fontWeight: 800,
+                  fontSize: 46,
+                  fontWeight: 900,
                   marginBottom: 18,
+                  textShadow: '0 6px 20px rgba(0,0,0,0.55)',
                 }}
               >
                 {props.priceTag}
@@ -176,8 +201,10 @@ export const LifestyleShowcase916: React.FC<AdJobProps> = (props) => {
                 backgroundColor: accent,
                 color: '#FFFFFF',
                 fontFamily: headingFont,
-                fontSize: 36,
-                fontWeight: 800,
+                fontSize: 34,
+                fontWeight: 900,
+                textTransform: 'uppercase',
+                letterSpacing: 1,
                 padding: '22px 48px',
                 borderRadius: 999,
                 boxShadow: '0 16px 38px rgba(0,0,0,0.45)',
@@ -187,6 +214,7 @@ export const LifestyleShowcase916: React.FC<AdJobProps> = (props) => {
             </div>
           </div>
         </AbsoluteFill>
+        <SceneFlashTransition accentColor={accent} />
       </Sequence>
     </AbsoluteFill>
   );

@@ -19,6 +19,9 @@ export interface RenderJob {
       hook: string;
       subheadline: string;
       cta: string;
+      theme_id?: string;
+      audience_segment?: string;
+      color_grade?: string;
     }>;
   } | null;
   output_zip_url: string | null;

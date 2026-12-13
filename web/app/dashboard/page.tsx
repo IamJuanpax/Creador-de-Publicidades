@@ -16,12 +16,21 @@ import {
 } from 'lucide-react';
 import { getSupabaseClient, RenderJob } from '@/lib/supabase';
 
-const BRAND_TONES = [
-  { id: 'moderno', label: 'Moderno & Limpio' },
-  { id: 'urgente', label: 'Urgente / Oferta Flash' },
-  { id: 'minimalista', label: 'Minimalista & Editorial' },
-  { id: 'elegante', label: 'Elegante / Lujo' },
-  { id: 'tech', label: 'Tech / Innovador' },
+const CREATIVE_THEMES = [
+  { id: 'athletic_impact', label: 'Alto Impacto Deportivo (Nike / Adidas)' },
+  { id: 'urban_streetwear', label: 'Urbano / Streetwear Nocturno' },
+  { id: 'luxury_editorial', label: 'Editorial Premium / Minimalista' },
+  { id: 'daily_ritual', label: 'Lifestyle / Uso Diario Moderno' },
+  { id: 'flash_promo', label: 'Oferta Flash / Alto Contraste' },
+  { id: 'tech_cyber', label: 'Tech / Precision Futurista' },
+];
+
+const AUDIENCE_PRESETS = [
+  { id: 'performance', label: 'Atletas / Rendimiento' },
+  { id: 'urban_trend', label: 'Urbano / Tendencia' },
+  { id: 'practical_daily', label: 'Uso Diario / Practico' },
+  { id: 'value_hunter', label: 'Oferta / Impulso' },
+  { id: 'premium_lifestyle', label: 'Diseno / Lujo' },
 ];
 
 export default function DashboardPage() {
@@ -34,7 +43,7 @@ export default function DashboardPage() {
   const [productName, setProductName] = useState('');
   const [priceTag, setPriceTag] = useState('');
   const [targetAudience, setTargetAudience] = useState('');
-  const [brandTone, setBrandTone] = useState('moderno');
+  const [brandTone, setBrandTone] = useState('athletic_impact');
   const [productFile, setProductFile] = useState<File | null>(null);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -316,13 +325,15 @@ export default function DashboardPage() {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-300">Estilo / Tono</label>
+                    <label className="mb-1 block text-xs font-medium text-slate-300">
+                      Direccion de Arte / Tema
+                    </label>
                     <select
                       value={brandTone}
                       onChange={(e) => setBrandTone(e.target.value)}
                       className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
                     >
-                      {BRAND_TONES.map((t) => (
+                      {CREATIVE_THEMES.map((t) => (
                         <option key={t.id} value={t.id}>
                           {t.label}
                         </option>
@@ -332,9 +343,25 @@ export default function DashboardPage() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
-                    Publico objetivo (opcional)
+                  <label className="mb-1.5 block text-xs font-medium text-slate-300">
+                    Publico objetivo (elige perfil o escribe uno)
                   </label>
+                  <div className="mb-2 flex flex-wrap gap-1.5">
+                    {AUDIENCE_PRESETS.map((aud) => (
+                      <button
+                        key={aud.id}
+                        type="button"
+                        onClick={() => setTargetAudience(aud.label)}
+                        className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                          targetAudience === aud.label
+                            ? 'border-indigo-500 bg-indigo-500/20 text-indigo-200'
+                            : 'border-slate-700 bg-slate-950 text-slate-400 hover:border-slate-500 hover:text-slate-200'
+                        }`}
+                      >
+                        {aud.label}
+                      </button>
+                    ))}
+                  </div>
                   <input
                     type="text"
                     value={targetAudience}
@@ -432,6 +459,18 @@ export default function DashboardPage() {
                             {job.client_name} · Tono: {job.brand_tone}
                             {job.price_tag ? ` · ${job.price_tag}` : ''}
                           </p>
+                          {job.ai_strategy_json?.angles && job.ai_strategy_json.angles.length > 0 && (
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                              {job.ai_strategy_json.angles.map((a, i) => (
+                                <span
+                                  key={i}
+                                  className="rounded-md border border-slate-800 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-300"
+                                >
+                                  {a.theme_id || a.angle_type}: &ldquo;{a.hook}&rdquo;
+                                </span>
+                              ))}
+                            </div>
+                          )}
                           {job.error_log && (
                             <p className="mt-1 text-xs text-rose-400">{job.error_log}</p>
                           )}
