@@ -69,8 +69,8 @@ class EpisodeScriptOutput(BaseModel):
     next_episode_hook: str = Field(
         description="Estado exacto del cliffhanger final y pista de por donde debe arrancar el proximo episodio"
     )
-    continuity_updates: dict[str, str] = Field(
-        description="Cambios clave ocurridos en este episodio (ej. {'objeto_encontrado': 'llave oxidada'})"
+    continuity_updates: list[str] = Field(
+        description="Lista de cambios clave ocurridos en este episodio, ej: ['objeto_encontrado: llave oxidada']"
     )
     story_bible: StoryBible = Field(description="Biblia de historia creada o actualizada con continuidad")
     scenes: list[SceneScript] = Field(description="Lista ordenada de 6 a 8 escenas (35 a 55 segundos totales)")
@@ -247,7 +247,7 @@ def _build_fallback_episode(
         "tiktok_hashtags": ["#historiastiktok", f"#{genre}", "#suspenso", "#relatos", "#parte" + str(episode_number)],
         "summary": summary,
         "next_episode_hook": next_hook,
-        "continuity_updates": {"ultimo_episodio": str(episode_number), "estado": "cliffhanger_activo"},
+        "continuity_updates": [f"ultimo_episodio: {episode_number}", "estado: cliffhanger_activo"],
         "story_bible": bible,
         "scenes": scenes,
     }
